@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface AvailabilitySlotRepository extends JpaRepository<AvailabilitySlot, Long> {
 
@@ -22,4 +23,7 @@ public interface AvailabilitySlotRepository extends JpaRepository<AvailabilitySl
 
     List<AvailabilitySlot> findByProviderIdAndStartTimeGreaterThanEqualAndEndTimeLessThanEqual(
             Long providerId, LocalDateTime from, LocalDateTime to);
+
+    List<AvailabilitySlot> findByProviderIdInAndStartTimeGreaterThanEqualAndStartTimeLessThanAndBlockedFalse(
+            Collection<Long> providerIds, LocalDateTime from, LocalDateTime to);
 }

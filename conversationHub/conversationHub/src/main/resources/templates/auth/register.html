@@ -22,34 +22,47 @@
                     </div>
                 </div>
 
-                <form th:action="@{/register/seeker}" th:object="${seeker}" method="post" class="mt-7 space-y-5">
+                <form id="registrationForm" th:action="@{/register/seeker}" th:object="${seeker}" method="post" class="mt-7 space-y-5">
                     <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <div id="registrationProgress" class="registration-progress"
+                         th:attr="data-progress-prefix=#{auth.register.progress.prefix},data-progress-suffix=#{auth.register.progress.suffix},data-progress-complete=#{auth.register.progress.complete}">
+                        <div class="registration-progress-heading">
+                            <span th:text="#{auth.register.progress.label}">Registration completion</span>
+                            <span id="registrationProgressValue">25%</span>
+                        </div>
+                        <div class="registration-progress-track">
+                            <div id="registrationProgressFill" class="registration-progress-fill" role="progressbar"
+                                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="25"
+                                 th:attr="aria-label=#{auth.register.progress.label}"></div>
+                        </div>
+                        <p id="registrationProgressMessage" class="registration-progress-message" aria-live="polite" th:text="#{auth.register.progress.initial}">Complete required fields to continue.</p>
+                    </div>
                     <div>
                         <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{auth.register.name}">Full name</label>
                         <input class="field" type="text" th:field="*{name}" required>
-                        <p class="mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
+                        <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></p>
                     </div>
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{auth.register.phone}">Phone number</label>
                             <input class="field" type="text" th:field="*{phone}" required placeholder="+255...">
-                            <p class="mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}"></p>
+                            <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}"></p>
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{auth.register.email}">Email (optional)</label>
                             <input class="field" type="email" th:field="*{email}" placeholder="you@example.com">
-                            <p class="mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></p>
+                            <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></p>
                         </div>
                     </div>
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{auth.register.password}">Password</label>
                             <input class="field" type="password" th:field="*{password}" required minlength="8">
-                            <p class="mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></p>
+                            <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></p>
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{auth.register.language}">Language</label>
-                            <select class="field" th:field="*{languageCode}">
+                            <select class="field" th:field="*{languageCode}" required>
                                 <option th:each="lang : ${T(com.example.conversationHub.domain.enums.LanguageCode).values()}"
                                         th:value="${lang}" th:text="${lang.name() == 'EN' ? 'English' : 'Kiswahili'}"></option>
                             </select>
@@ -74,7 +87,7 @@
                     <h3 class="font-display mt-2 text-xl">Offer counselling or pastoral care</h3>
                     <p class="mt-2 text-sm leading-relaxed text-ink/65">Counsellors, comforters, mentors, and pastors register as independent providers and are verified by Main Admin.</p>
                 </div>
-                <div class="rounded-3xl bg-gradient-to-br from-brand to-brand2 p-6 text-white shadow-soft">
+                <div class="brand-panel rounded-3xl p-6 text-white shadow-soft">
                     <h3 class="font-display text-xl" th:text="#{hero.badge}">Trusted appointments, human support</h3>
                     <ul class="mt-4 space-y-3 text-sm text-white/88">
                         <li class="flex gap-3"><span class="mt-0.5 text-accent-soft">✦</span><span th:text="#{home.feature1.title}">Verified & transparent</span></li>

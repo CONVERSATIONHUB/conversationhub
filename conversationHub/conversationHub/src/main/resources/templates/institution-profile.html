@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(${institution.name} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section">
+    <article class="profile-panel glass">
+        <div class="provider-avatar profile-avatar" aria-hidden="true" th:text="${#strings.substring(institution.name,0,1)}">I</div>
+        <div><div class="section-badge" th:text="${institution.type}">Institution type</div><h1 class="mt-3 font-display text-4xl text-ink" th:text="${institution.name}">Institution name</h1>
+            <p class="mt-3 text-ink/65" th:if="${institution.location != null}" th:text="${institution.location}">Location</p>
+            <p class="mt-4 text-ink/70" th:text="#{institutions.profile.disclaimer}">Profile details are shown from information currently available on the platform.</p>
+            <p class="mt-2 text-sm text-ink/60" th:text="#{institutions.contactUnavailable}">Contact information has not been provided.</p></div>
+    </article>
+    <section class="mt-10" aria-labelledby="institution-services-title"><h2 id="institution-services-title" class="font-display text-3xl" th:text="#{institutions.services}">Services and associated providers</h2>
+        <p class="mt-2 text-ink/65" th:text="#{institutions.appointmentInfo}">Select an associated provider to review availability and request an appointment.</p>
+        <div class="directory-card-grid mt-5" th:if="${!#lists.isEmpty(institutionProviders)}">
+            <article class="directory-card glass" th:each="p : ${institutionProviders}">
+                <div class="provider-avatar" aria-hidden="true" th:text="${#strings.substring(p.name,0,1)}">P</div><h3 class="mt-4 font-semibold text-xl" th:text="${p.name}">Provider</h3>
+                <p class="mt-1 text-sm text-brand" th:text="${p.specialisation != null and !p.specialisation.isBlank() ? p.specialisation : p.serviceType}">Specialization</p>
+                <p class="mt-3 text-sm" th:text="${p.serviceType}">Service</p>
+                <div class="mt-auto flex flex-wrap gap-3 pt-5"><a class="btn-soft rounded-xl px-4 py-3 font-semibold" th:href="@{'/provider/' + ${p.id}}" th:text="#{home.providers.profile}">View Profile</a>
+                    <a class="btn-primary rounded-xl px-4 py-3 font-bold" th:href="@{'/appointment/request/' + ${p.id}}" th:text="#{home.providers.request}">Request Appointment</a></div>
+            </article>
+        </div>
+        <p class="mt-4 text-ink/65" th:if="${#lists.isEmpty(institutionProviders)}" th:text="#{institutions.providers.empty}">No verified providers are currently associated with this institution.</p>
+    </section>
+</section>
+</html>

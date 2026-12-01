@@ -3,43 +3,44 @@
 <section class="page-section">
     <div class="mb-10 max-w-3xl fade-up">
         <div class="section-badge" th:text="#{providers.badge}">Verified providers</div>
-        <h1 class="mt-4 font-display text-4xl leading-tight tracking-tight text-ink sm:text-5xl" th:text="#{providers.title}">People and places ready to listen</h1>
-        <p class="mt-4 max-w-2xl text-base leading-relaxed text-ink/65" th:text="#{providers.subtitle}">Browse verified providers. Response deadlines and cancellation rules are shown before you request a booking.</p>
+        <h1 class="mt-4 font-display text-4xl leading-tight tracking-tight text-ink sm:text-5xl" th:text="#{providers.directory.title}">Provider Directory</h1>
+        <p class="mt-4 max-w-2xl text-base leading-relaxed text-ink/65" th:text="#{providers.directory.subtitle}">Search and filter verified providers.</p>
     </div>
 
+    <form class="directory-filter glass" th:action="@{/providers}" method="get">
+        <label><span th:text="#{providers.filter.search}">Provider name</span><input class="field" name="q" type="search" th:value="${q}" placeholder="Search names"></label>
+        <label><span th:text="#{providers.filter.category}">Service category</span><select class="field" name="category"><option value="" th:text="#{providers.filter.any}">Any</option><option th:each="c : ${categories}" th:value="${c}" th:selected="${category == #strings.toString(c)}" th:text="${#messages.msg('search.category.' + (c.name() == 'INSTITUTIONAL' ? 'institutional' : c.name() == 'HEALTHCARE' ? 'healthcare' : c.name() == 'COUNSELLING_COMFORTING' ? 'counselling' : 'pastoral'))}">Category</option></select></label>
+        <label><span th:text="#{providers.filter.specialization}">Specialization</span><input class="field" name="specialization" type="search" th:value="${specialization}"></label>
+        <label><span th:text="#{providers.filter.institution}">Institution</span><select class="field" name="institution"><option value="" th:text="#{providers.filter.any}">Any</option><option th:each="i : ${institutions}" th:value="${i.id()}" th:selected="${institution == #strings.toString(i.id)}" th:text="${i.name}">Institution</option></select></label>
+        <label><span th:text="#{providers.filter.location}">Location</span><input class="field" name="location" type="search" th:value="${location}"></label>
+        <label><span th:text="#{providers.filter.availability}">Availability</span><select class="field" name="availability"><option value="" th:text="#{providers.filter.any}">Any</option><option value="available" th:selected="${availability == 'available'}" th:text="#{search.availability.available}">Available</option><option value="unavailable" th:selected="${availability == 'unavailable'}" th:text="#{search.availability.unavailable}">No upcoming slots</option></select></label>
+        <label><span th:text="#{providers.filter.sort}">Sort</span><select class="field" name="sort"><option value="relevance" th:selected="${sort == 'relevance'}" th:text="#{search.sort.relevance}">Most relevant</option><option value="name" th:selected="${sort == 'name'}" th:text="#{search.sort.name}">Name A-Z</option><option value="availability" th:selected="${sort == 'availability'}" th:text="#{search.sort.availability}">Availability</option></select></label>
+        <div class="directory-filter-actions"><button class="btn-primary rounded-xl px-5 py-3 font-bold" type="submit" th:text="#{providers.filter.apply}">Apply filters</button><a class="btn-soft rounded-xl px-5 py-3 font-bold" th:href="@{/providers}" th:text="#{search.clearFilters}">Clear filters</a></div>
+    </form>
+
     <div class="provider-grid">
-        <article th:each="p : ${providers}" class="provider-card card-hover">
+        <article th:each="p : ${providers}" class="provider-card card-hover" th:id="${'provider-' + p.id}">
             <div class="flex items-center gap-4">
                 <div class="provider-avatar" aria-hidden="true" th:text="${#strings.substring(p.name,0,1)}">P</div>
                 <div class="min-w-0 flex-1">
                     <h2 class="truncate" th:text="${p.name}">Provider name</h2>
                     <p class="mt-1 text-sm font-semibold text-brand" th:text="${p.serviceType}">Service</p>
                 </div>
-                <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[.68rem] font-bold text-emerald-700" th:text="${p.verificationStatus}">VERIFIED</span>
+                <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[.68rem] font-bold text-emerald-700" th:if="${p.available}" th:text="#{home.providers.available}">Available</span>
             </div>
 
             <div class="mt-5">
                 <div class="provider-detail">
-                    <span th:text="#{providers.specialisation}">Specialisation</span>
-                    <span class="font-semibold" th:text="${p.specialisation != null ? p.specialisation : '—'}">General</span>
+                    <span th:text="#{providers.filter.specialization}">Specialisation</span>
+                    <span class="font-semibold" th:text="${p.specialisation != null and !p.specialisation.isBlank() ? p.specialisation : p.serviceType}">General</span>
                 </div>
-                <div class="provider-detail">
-                    <span th:text="#{providers.mode}">Mode</span>
-                    <span class="font-semibold" th:text="${p.serviceMode}">IN_PERSON</span>
-                </div>
-                <div class="provider-detail">
-                    <span th:text="#{providers.deadline}">Response deadline</span>
-                    <span class="font-semibold" th:text="${p.responseDeadlineHours + 'h'}">48h</span>
-                </div>
+                <div class="provider-detail" th:if="${p.institutionName != null}"><span th:text="#{providers.filter.institution}">Institution</span><span class="font-semibold" th:text="${p.institutionName}">Institution</span></div>
+                <div class="provider-detail" th:if="${p.location != null}"><span th:text="#{providers.filter.location}">Location</span><span class="font-semibold" th:text="${p.location}">Location</span></div>
+                <div class="provider-detail"><span th:text="#{providers.availability}">Availability</span><span class="font-semibold" th:text="${p.available ? #messages.msg('home.providers.available') : #messages.msg('home.providers.availabilityUnknown')}">Availability</span></div>
             </div>
-
-            <div class="provider-rule">
-                <div class="mb-1 font-extrabold text-ink/70 text-[.68rem] uppercase tracking-wider" th:text="#{providers.rule}">Cancellation rule</div>
-                <div th:text="${p.cancellationRule}">Rule</div>
-            </div>
-
-            <div class="mt-auto pt-5">
-                <a th:href="@{'/book/' + ${p.id}}" class="btn-primary w-full rounded-xl px-5 py-3 font-bold" th:text="#{providers.book}">Request appointment</a>
+            <div class="mt-auto flex flex-wrap gap-3 pt-5">
+                <a th:href="@{'/provider/' + ${p.id}}" class="btn-soft rounded-xl px-4 py-3 font-semibold" th:text="#{home.providers.profile}">View Profile</a>
+                <a th:href="@{'/appointment/request/' + ${p.id}}" class="btn-primary rounded-xl px-4 py-3 font-bold" th:text="#{providers.book}">Request appointment</a>
             </div>
         </article>
     </div>
@@ -49,19 +50,5 @@
         <p class="mt-2 text-ink/60" th:text="#{providers.empty.desc}">Providers will appear here after verification.</p>
     </div>
 
-    <div th:if="${!#lists.isEmpty(institutions)}" class="mt-14 fade-up">
-        <h2 class="font-display text-3xl text-ink" th:text="#{providers.institutions}">Approved institutions</h2>
-        <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <div th:each="inst : ${institutions}" class="glass card-hover rounded-xl p-5">
-                <div class="flex items-center gap-3">
-                    <div class="provider-avatar !h-10 !w-10 !text-base" aria-hidden="true" th:text="${#strings.substring(inst.name,0,1)}">I</div>
-                    <div>
-                        <div class="font-semibold text-ink" th:text="${inst.name}">Institution</div>
-                        <div class="text-sm text-ink/55" th:text="${inst.type + (inst.location != null ? ' • ' + inst.location : '')}">Type</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
 </section>
 </html>

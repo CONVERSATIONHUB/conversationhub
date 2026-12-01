@@ -4,6 +4,7 @@ import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.domain.enums.ServiceMode;
+import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.service.AdminQueryService;
 import com.example.conversationHub.service.AvailabilityService;
 import com.example.conversationHub.service.BookingService;
@@ -23,6 +24,7 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -68,8 +70,20 @@ public class PageController {
     }
 
     @GetMapping("/")
-    public String home() {
+    public String home(Model model) {
+        model.addAttribute("homeProviders", catalogService.search("", null, null, "", "",
+                null, null, null, "", "relevance").providers().stream().limit(6).toList());
         return "index";
+    }
+
+    @GetMapping("/privacy-policy")
+    public String privacyPolicy() {
+        return "privacy-policy";
+    }
+
+    @GetMapping("/terms-of-service")
+    public String termsOfService() {
+        return "terms-of-service";
     }
 
     @GetMapping("/services")
@@ -79,10 +93,150 @@ public class PageController {
     }
 
     @GetMapping("/providers")
-    public String providers(Model model) {
-        model.addAttribute("providers", catalogService.listVerifiedProviders());
+    public String providers(@RequestParam(required = false) String q,
+                            @RequestParam(required = false) String category,
+                            @RequestParam(required = false) String specialization,
+                            @RequestParam(required = false) String institution,
+                            @RequestParam(required = false) String location,
+                            @RequestParam(required = false) String availability,
+                            @RequestParam(defaultValue = "relevance") String sort,
+                            Model model) {
+        ServiceCategory selectedCategory = null;
+        Long institutionId = null;
+        try { if (category != null && !category.isBlank()) selectedCategory = ServiceCategory.valueOf(category); }
+        catch (IllegalArgumentException ignored) { category = ""; }
+        try { if (institution != null && !institution.isBlank()) institutionId = Long.valueOf(institution); }
+        catch (NumberFormatException ignored) { institution = ""; }
+        String selectedAvailability = "available".equals(availability) || "unavailable".equals(availability) ? availability : "";
+        String selectedSort = "name".equals(sort) || "availability".equals(sort) ? sort : "relevance";
+        var results = catalogService.search(q, selectedCategory, institutionId, location, specialization,
+                null, null, null, selectedAvailability, selectedSort);
+        model.addAttribute("providers", results.providers());
         model.addAttribute("institutions", catalogService.listApprovedInstitutions());
+        model.addAttribute("categories", ServiceCategory.values());
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("category", category == null ? "" : category);
+        model.addAttribute("specialization", specialization == null ? "" : specialization);
+        model.addAttribute("institution", institution == null ? "" : institution);
+        model.addAttribute("location", location == null ? "" : location);
+        model.addAttribute("availability", selectedAvailability);
+        model.addAttribute("sort", selectedSort);
         return "providers";
+    }
+
+    @GetMapping("/category/{category}/institutions")
+    public String institutionsByCategory(@PathVariable String category, Model model) {
+        try {
+            ServiceCategory selected = ServiceCategory.valueOf(category.toUpperCase(java.util.Locale.ROOT));
+            model.addAttribute("category", selected);
+            var matches = catalogService.search("", selected, null, "", "",
+                    null, null, null, "", "name");
+            model.addAttribute("institutions", matches.institutions());
+            model.addAttribute("directoryProviders", matches.providers());
+            return "institutions";
+        } catch (IllegalArgumentException ex) {
+            return "redirect:/services";
+        }
+    }
+
+    @GetMapping("/institutions/{institutionId}")
+    public String institutionProfile(@PathVariable Long institutionId, Model model) {
+        var institution = catalogService.findPublicInstitution(institutionId);
+        if (institution == null) return "redirect:/providers";
+        model.addAttribute("institution", institution);
+        model.addAttribute("institutionProviders", catalogService.listVerifiedProvidersForInstitution(institutionId));
+        return "institution-profile";
+    }
+
+    @GetMapping("/provider/{providerId}")
+    public String providerProfile(@PathVariable Long providerId, Model model) {
+        var provider = catalogService.findVerifiedProvider(providerId);
+        if (provider == null) return "redirect:/providers";
+        var providerDirectoryEntry = catalogService.search("", null, null, "", "",
+                null, null, null, "", "relevance").providers().stream()
+                .filter(item -> providerId.equals(item.id())).findFirst().orElse(null);
+        if (providerDirectoryEntry == null) return "redirect:/providers";
+        model.addAttribute("provider", provider);
+        model.addAttribute("providerDirectoryEntry", providerDirectoryEntry);
+        model.addAttribute("providerHasAvailability", providerDirectoryEntry.available());
+        return "provider-profile";
+    }
+
+    @GetMapping("/appointment/request/{providerId}")
+    public String appointmentRequestPrompt(@PathVariable Long providerId, Authentication authentication,
+                                           HttpSession session, Model model) {
+        var provider = catalogService.findVerifiedProvider(providerId);
+        if (provider == null) return "redirect:/providers";
+        if (authentication != null && authentication.isAuthenticated()
+                && !"anonymousUser".equals(authentication.getPrincipal())) {
+            return "redirect:/book/" + providerId;
+        }
+        session.setAttribute("conversationHubAppointmentTarget", "/book/" + providerId);
+        model.addAttribute("provider", provider);
+        return "appointment-sign-in";
+    }
+
+    @GetMapping("/search")
+    public String search(@RequestParam(required = false, defaultValue = "") String q,
+                         @RequestParam(required = false) String category,
+                         @RequestParam(required = false) String availability,
+                         @RequestParam(required = false) String location,
+                         @RequestParam(required = false) String date,
+                         @RequestParam(required = false) String timeFrom,
+                         @RequestParam(required = false) String timeTo,
+                         @RequestParam(required = false) String institution,
+                         @RequestParam(required = false) String specialization,
+                         @RequestParam(defaultValue = "relevance") String sort,
+                         @RequestParam(required = false) String clear,
+                         Model model) {
+        if ("category".equals(clear)) category = null;
+        if ("availability".equals(clear)) availability = null;
+        if ("location".equals(clear)) location = null;
+        if ("date".equals(clear)) date = null;
+        if ("time".equals(clear)) { timeFrom = null; timeTo = null; }
+        if ("institution".equals(clear)) institution = null;
+        if ("specialization".equals(clear)) specialization = null;
+        if ("sort".equals(clear)) sort = "relevance";
+        ServiceCategory selectedCategory = null;
+        Long selectedInstitution = null;
+        java.time.LocalDate selectedDate = null;
+        java.time.LocalTime selectedTimeFrom = null;
+        java.time.LocalTime selectedTimeTo = null;
+        String warning = null;
+        try { if (category != null && !category.isBlank()) selectedCategory = ServiceCategory.valueOf(category); }
+        catch (IllegalArgumentException ex) { warning = "search.warning.category"; }
+        try { if (institution != null && !institution.isBlank()) selectedInstitution = Long.valueOf(institution); }
+        catch (NumberFormatException ex) { warning = "search.warning.institution"; }
+        try { if (date != null && !date.isBlank()) selectedDate = java.time.LocalDate.parse(date); }
+        catch (java.time.format.DateTimeParseException ex) { warning = "search.warning.date"; }
+        try { if (timeFrom != null && !timeFrom.isBlank()) selectedTimeFrom = java.time.LocalTime.parse(timeFrom); }
+        catch (java.time.format.DateTimeParseException ex) { warning = "search.warning.timeFrom"; }
+        try { if (timeTo != null && !timeTo.isBlank()) selectedTimeTo = java.time.LocalTime.parse(timeTo); }
+        catch (java.time.format.DateTimeParseException ex) { warning = "search.warning.timeTo"; }
+        if (selectedTimeFrom != null && selectedTimeTo != null && !selectedTimeTo.isAfter(selectedTimeFrom)) {
+            warning = "search.warning.timeRange";
+            selectedTimeTo = null;
+        }
+        String selectedAvailability = "available".equals(availability) || "unavailable".equals(availability)
+                ? availability : "";
+        String selectedSort = "name".equals(sort) || "availability".equals(sort) ? sort : "relevance";
+        var results = catalogService.search(q, selectedCategory, selectedInstitution, location, specialization,
+                selectedDate, selectedTimeFrom, selectedTimeTo, selectedAvailability, selectedSort);
+        model.addAttribute("q", q);
+        model.addAttribute("category", category == null ? "" : category);
+        model.addAttribute("availability", selectedAvailability);
+        model.addAttribute("location", location == null ? "" : location);
+        model.addAttribute("date", date == null ? "" : date);
+        model.addAttribute("timeFrom", timeFrom == null ? "" : timeFrom);
+        model.addAttribute("timeTo", timeTo == null ? "" : timeTo);
+        model.addAttribute("institution", institution == null ? "" : institution);
+        model.addAttribute("specialization", specialization == null ? "" : specialization);
+        model.addAttribute("sort", selectedSort);
+        model.addAttribute("categories", ServiceCategory.values());
+        model.addAttribute("allInstitutions", results.institutionOptions());
+        model.addAttribute("results", results);
+        model.addAttribute("warning", warning);
+        return "search";
     }
 
     @GetMapping("/register")

@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{terms.title} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section legal-page">
+    <article class="legal-content glass">
+        <h1 th:text="#{terms.title}">Terms of Service</h1>
+        <p th:text="#{terms.content}">ConversationHub connects users with institutions and independent service providers. The platform facilitates appointment requests but does not guarantee provider availability or service outcomes. Users must provide accurate information, respect others, and use the platform lawfully. Providers remain responsible for their services and professional conduct. ConversationHub is not an emergency service. By accessing the platform, users agree to these terms.</p>
+    </article>
+</section>
+</html>

@@ -1,75 +1,460 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{app.name}, ~{::section})}">
 <section class="home-page">
-    <div class="home-hero">
+    <div class="home-hero" data-hero-carousel role="region" aria-roledescription="carousel"
+         th:aria-label="#{hero.carousel.label}"
+         th:data-text-first-lead="#{hero.slide1.headingLead}"
+         th:data-text-first-accent="#{hero.slide1.headingAccent}"
+         th:data-text-first-subtitle="#{hero.slide1.subtitle}"
+         th:data-text-second-lead="#{hero.slide2.headingLead}"
+         th:data-text-second-accent="#{hero.slide2.headingAccent}"
+         th:data-text-second-subtitle="#{hero.slide2.subtitle}">
+        <div class="hero-carousel-media" aria-hidden="true">
+            <div class="hero-slide is-active">
+                <img src="/images/c.png" th:src="@{/images/c.png}" alt="" fetchpriority="high" decoding="async">
+            </div>
+            <div class="hero-slide">
+                <img src="/images/h.png" th:src="@{/images/h.png}" alt="" decoding="async">
+            </div>
+            <div class="hero-slide">
+                <img src="/images/i.png" th:src="@{/images/i.png}" alt="" decoding="async">
+            </div>
+            <div class="hero-slide">
+                <img src="/images/p.png" th:src="@{/images/p.png}" alt="" decoding="async">
+            </div>
+        </div>
+
         <div class="home-hero-copy fade-up">
-            <div class="section-badge" th:text="#{hero.badge}">Trusted appointments, human support</div>
-            <h1 class="home-title">
-                <span th:text="#{hero.title}">Find the right conversation,</span>
-                <span class="home-title-accent" th:text="#{hero.titleAccent}">at the right time.</span>
+            <h1 class="home-title is-entering" data-hero-heading>
+                <span data-heading-lead th:text="#{hero.slide1.headingLead}">Connect with the Right People.</span>
+                <span class="home-title-accent" data-heading-accent th:text="#{hero.slide1.headingAccent}">Get the Support You Need.</span>
             </h1>
-            <p class="home-intro" th:text="#{hero.subtitle}">Book institutional, healthcare, counselling, comforting, mentoring, and pastoral appointments through one warm, simple platform.</p>
+            <p class="home-intro is-entering" data-hero-subtitle th:text="#{hero.slide1.subtitle}">Find trusted professionals, access essential services, and connect with the right people when it matters most.</p>
             <div class="home-actions">
                 <a th:href="@{/register}" class="btn-primary rounded-xl px-6 py-3.5 font-bold" th:text="#{hero.cta.primary}">Create an account</a>
-                <a th:href="@{/services}" class="btn-soft rounded-xl px-6 py-3.5 font-bold" th:text="#{hero.cta.secondary}">Explore services</a>
-            </div>
-            <div class="home-proof">
-                <span th:text="#{home.feature1.title}">Verified and transparent</span>
-                <span th:text="#{home.feature2.title}">Simple scheduling</span>
-            </div>
-        </div>
-
-        <!-- Photo by SHVETS production via Pexels: https://www.pexels.com/photo/a-group-of-people-talking-7176137/ -->
-        <div class="hero-visual fade-up-delay" role="img" aria-label="A group counseling conversation">
-            <div class="hero-caption">
-                <strong th:text="#{home.verified}">Verified providers</strong>
-                <span th:text="#{home.hero.caption}">Thoughtful support, close to home.</span>
+                <a href="#services" class="btn-soft rounded-xl px-6 py-3.5 font-bold" th:text="#{hero.cta.secondary}">Explore services</a>
+                <form class="hero-search-card" th:action="@{/search}" method="get" role="search" th:attr="aria-label=#{hero.search.aria}">
+                    <label class="sr-only" for="heroSearchQuery" th:text="#{hero.search.label}">Search services, providers, or institutions</label>
+                    <input id="heroSearchQuery" type="search" name="q" required maxlength="120"
+                           th:placeholder="#{hero.search.placeholder}" autocomplete="off">
+                    <button type="submit" th:attr="aria-label=#{hero.search.button}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/>
+                        </svg>
+                    </button>
+                </form>
             </div>
         </div>
-    </div>
 
-    <div class="home-categories">
-        <article class="category-item">
-            <span class="category-number">01</span>
-            <h2 th:text="#{home.card.health}">Healthcare</h2>
-            <p th:text="#{home.card.health.desc}">Find clinics, doctors, and diagnostics.</p>
-        </article>
-        <article class="category-item">
-            <span class="category-number">02</span>
-            <h2 th:text="#{home.card.support}">Counselling &amp; comfort</h2>
-            <p th:text="#{home.card.support.desc}">Talk to independent counsellors and mentors.</p>
-        </article>
-        <article class="category-item">
-            <span class="category-number">03</span>
-            <h2 th:text="#{home.card.community}">Institutional &amp; pastoral</h2>
-            <p th:text="#{home.card.community.desc}">Reach leaders, offices, and pastoral care.</p>
-        </article>
-    </div>
-
-    <div class="home-section-heading">
-        <div>
-            <div class="section-badge" th:text="#{home.section.eyebrow}">Our approach</div>
-            <h2 th:text="#{home.section.title}">Make the next step feel simple.</h2>
+        <button class="hero-carousel-control hero-carousel-previous" type="button" data-hero-previous th:attr="aria-label=#{hero.carousel.previous},title=#{hero.carousel.previous}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/>
+            </svg>
+        </button>
+        <button class="hero-carousel-control hero-carousel-next" type="button" data-hero-next th:attr="aria-label=#{hero.carousel.next},title=#{hero.carousel.next}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/>
+            </svg>
+        </button>
+        <div class="hero-countdown" role="timer" aria-live="off" th:attr="aria-label=#{hero.carousel.timer}">
+            <span data-hero-countdown>8s</span>
         </div>
-        <a th:href="@{/providers}" class="font-bold text-brand hover:underline" th:text="#{nav.providers} + ' →'">Browse providers →</a>
+        <div class="hero-progress-track" aria-hidden="true">
+            <span class="hero-progress-fill" data-hero-progress></span>
+        </div>
     </div>
 
-    <div class="feature-grid">
-        <article class="glass feature-card">
-            <span class="feature-index">01</span>
-            <h3 th:text="#{home.feature1.title}">Verified &amp; transparent</h3>
-            <p th:text="#{home.feature1.desc}">Providers are verified, response deadlines are visible, and booking rules are shown before you confirm.</p>
-        </article>
-        <article class="glass feature-card">
-            <span class="feature-index">02</span>
-            <h3 th:text="#{home.feature2.title}">Simple scheduling</h3>
-            <p th:text="#{home.feature2.desc}">See available slots, request an appointment, and track status updates in one clear flow.</p>
-        </article>
-        <article class="glass feature-card">
-            <span class="feature-index">03</span>
-            <h3 th:text="#{home.feature3.title}">Built for care</h3>
-            <p th:text="#{home.feature3.desc}">Designed for sensitive conversations with privacy-aware booking and in-app notifications.</p>
-        </article>
-    </div>
+    <section id="about" class="about-us-section" aria-labelledby="about-title">
+        <div class="about-us-content">
+            <h2 id="about-title" th:text="#{about.title}">About Conversation Hub</h2>
+            <p th:text="#{about.paragraph1}">ConversationHub connects people with institutions and providers of essential services.</p>
+        </div>
+    </section>
+
+    <section id="services" class="home-services-section" aria-labelledby="home-services-title">
+        <div class="home-services-heading">
+            <h2 id="home-services-title" class="section-heading-divider" th:text="#{home.services.title}">Explore Our Services</h2>
+            <p th:text="#{home.services.description}">Find the right support and connect with the appropriate service provider.</p>
+        </div>
+        <div class="home-services-grid">
+            <a th:href="@{/category/INSTITUTIONAL/institutions}" class="home-service-card">
+                <div class="home-service-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 9v.01M15 9v.01M9 13v.01M15 13v.01"/></svg>
+                </div>
+                <span class="home-service-number">01</span>
+                <h3 th:text="#{home.services.institutional.title}">Institutional Appointments</h3>
+                <p th:text="#{home.services.institutional.description}">Connect with institutional leaders, officials, and authorised staff.</p>
+                <span class="home-service-action">
+                    <span th:text="#{home.services.exploreMore}">Explore More</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                </span>
+            </a>
+            <a th:href="@{/category/HEALTHCARE/institutions}" class="home-service-card">
+                <div class="home-service-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 12h4l2-3.5 3.2 7 2-3.5h5.8"/></svg>
+                </div>
+                <span class="home-service-number">02</span>
+                <h3 th:text="#{home.services.healthcare.title}">Healthcare Appointments</h3>
+                <p th:text="#{home.services.healthcare.description}">Find clinics, doctors, clinicians, and healthcare providers.</p>
+                <span class="home-service-action">
+                    <span th:text="#{home.services.exploreMore}">Explore More</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                </span>
+            </a>
+            <a th:href="@{/category/COUNSELLING_COMFORTING/institutions}" class="home-service-card">
+                <div class="home-service-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/><path stroke-linecap="round" d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
+                </div>
+                <span class="home-service-number">03</span>
+                <h3 th:text="#{home.services.counselling.title}">Counselling &amp; Comforting</h3>
+                <p th:text="#{home.services.counselling.description}">Connect with independent counsellors, comforters, and mentors.</p>
+                <span class="home-service-action">
+                    <span th:text="#{home.services.exploreMore}">Explore More</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                </span>
+            </a>
+            <a th:href="@{/category/PASTORAL/institutions}" class="home-service-card">
+                <div class="home-service-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.4-7-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 16.6 12 21 12 21z"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 14h4l2-3 3 6 2-3h7"/></svg>
+                </div>
+                <span class="home-service-number">04</span>
+                <h3 th:text="#{home.services.pastoral.title}">Pastoral Support</h3>
+                <p th:text="#{home.services.pastoral.description}">Access pastoral guidance and support from verified pastors.</p>
+                <span class="home-service-action">
+                    <span th:text="#{home.services.exploreMore}">Explore More</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                </span>
+            </a>
+        </div>
+    </section>
+
+    <section id="available-providers" class="home-services-section" aria-labelledby="home-providers-title">
+        <div class="home-services-heading">
+            <h2 id="home-providers-title" class="section-heading-divider" th:text="#{home.providers.title}">Available Providers</h2>
+            <p th:text="#{home.providers.description}">Explore verified people offering services on Conversation Hub.</p>
+        </div>
+        <div class="home-provider-grid">
+            <article class="provider-card" th:each="p : ${homeProviders}">
+                <div class="provider-avatar" aria-hidden="true" th:text="${#strings.substring(p.name,0,1)}">P</div>
+                <h3 class="mt-4 font-semibold text-ink" th:text="${p.name}">Provider</h3>
+                <p class="mt-1 text-sm text-brand" th:text="${p.specialisation != null and !p.specialisation.isBlank() ? p.specialisation : p.serviceType}">Specialization</p>
+                <p class="mt-2 text-sm text-ink/65" th:if="${p.institutionName != null}" th:text="${p.institutionName}">Institution</p>
+                <p class="mt-1 text-sm text-ink/65" th:if="${p.location != null}" th:text="${p.location}">Location</p>
+                <p class="mt-2 text-sm" th:classappend="${p.available ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink/55'}"
+                   th:text="${p.available ? #messages.msg('home.providers.available') : #messages.msg('home.providers.availabilityUnknown')}">Availability</p>
+                <div class="mt-auto flex flex-wrap gap-3 pt-5">
+                    <a class="btn-soft rounded-xl px-4 py-2 font-semibold" th:href="@{'/provider/' + ${p.id}}" th:text="#{home.providers.profile}">View Profile</a>
+                    <a class="btn-primary rounded-xl px-4 py-2 font-semibold" th:href="@{'/appointment/request/' + ${p.id}}" th:text="#{home.providers.request}">Request Appointment</a>
+                </div>
+            </article>
+        </div>
+        <div class="mt-8 text-center">
+            <a class="btn-soft inline-flex rounded-xl px-5 py-3 font-bold" th:href="@{/providers}" th:text="#{home.providers.viewAll}">View All Providers</a>
+        </div>
+    </section>
+
+    <script>
+        (function () {
+            const carousel = document.querySelector('[data-hero-carousel]');
+            if (!carousel) return;
+
+            const slides = Array.from(carousel.querySelectorAll('.hero-slide'));
+            const countdown = carousel.querySelector('[data-hero-countdown]');
+            const progressFill = carousel.querySelector('[data-hero-progress]');
+            const previousButton = carousel.querySelector('[data-hero-previous]');
+            const nextButton = carousel.querySelector('[data-hero-next]');
+            const headingLead = carousel.querySelector('[data-heading-lead]');
+            const headingAccent = carousel.querySelector('[data-heading-accent]');
+            const subtitle = carousel.querySelector('[data-hero-subtitle]');
+            const displayDuration = 8000;
+            const textExitDuration = 520;
+            const textPairs = [
+                {
+                    lead: carousel.dataset.textFirstLead,
+                    accent: carousel.dataset.textFirstAccent,
+                    subtitle: carousel.dataset.textFirstSubtitle
+                },
+                {
+                    lead: carousel.dataset.textSecondLead,
+                    accent: carousel.dataset.textSecondAccent,
+                    subtitle: carousel.dataset.textSecondSubtitle
+                }
+            ];
+
+            let activeIndex = slides.findIndex(function (slide) {
+                return slide.classList.contains('is-active');
+            });
+            let cycleStartedAt = performance.now();
+            let animationFrameId = 0;
+            let activeTextPair = activeIndex < 2 ? 0 : 1;
+            let textExitStarted = false;
+
+            function restartTextEntrance(element) {
+                element.classList.remove('is-entering', 'is-exiting');
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                void element.offsetWidth;
+                element.classList.add('is-entering');
+            }
+
+            function updateHeroText(pairIndex) {
+                if (pairIndex === activeTextPair) return;
+                const pair = textPairs[pairIndex];
+                headingLead.textContent = pair.lead;
+                headingAccent.textContent = pair.accent;
+                subtitle.textContent = pair.subtitle;
+                activeTextPair = pairIndex;
+                [headingLead.parentElement, subtitle].forEach(restartTextEntrance);
+            }
+
+            function beginTextExit() {
+                textExitStarted = true;
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                headingLead.parentElement.classList.add('is-exiting');
+                subtitle.classList.add('is-exiting');
+            }
+
+            [headingLead.parentElement, subtitle].forEach(function (element) {
+                element.addEventListener('animationend', function (event) {
+                    if (event.animationName === 'hero-text-enter') element.classList.remove('is-entering');
+                    if (event.animationName === 'hero-text-exit') element.classList.remove('is-exiting');
+                });
+            });
+
+            function alignToViewport() {
+                const viewportWidth = document.documentElement.clientWidth;
+                carousel.style.width = viewportWidth + 'px';
+                carousel.style.marginLeft = 'calc(50% - ' + (viewportWidth / 2) + 'px)';
+            }
+
+            function updateCountdown(millisecondsRemaining) {
+                const remaining = Math.max(0, Math.min(displayDuration, millisecondsRemaining));
+                const seconds = String(Math.ceil(remaining / 1000)) + 's';
+                if (countdown.textContent !== seconds) countdown.textContent = seconds;
+                progressFill.style.transform = 'scaleX(' + (1 - remaining / displayDuration) + ')';
+            }
+
+            function showSlide(index, now) {
+                const outgoingSlide = slides[activeIndex];
+                const outgoingImage = outgoingSlide.querySelector('img');
+                outgoingImage.style.transform = window.getComputedStyle(outgoingImage).transform;
+                outgoingSlide.classList.remove('is-active');
+
+                activeIndex = (index + slides.length) % slides.length;
+                const incomingSlide = slides[activeIndex];
+                incomingSlide.querySelector('img').style.removeProperty('transform');
+                incomingSlide.classList.add('is-active');
+
+                const nextTextPair = activeIndex < 2 ? 0 : 1;
+                if (nextTextPair === activeTextPair) {
+                    headingLead.parentElement.classList.remove('is-exiting');
+                    subtitle.classList.remove('is-exiting');
+                }
+                updateHeroText(nextTextPair);
+                textExitStarted = false;
+
+                cycleStartedAt = now;
+                updateCountdown(displayDuration);
+            }
+
+            function navigate(direction) {
+                showSlide(activeIndex + direction, performance.now());
+            }
+
+            previousButton.addEventListener('click', function () {
+                navigate(-1);
+            });
+
+            nextButton.addEventListener('click', function () {
+                navigate(1);
+            });
+
+            carousel.addEventListener('keydown', function (event) {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                event.preventDefault();
+                navigate(event.key === 'ArrowLeft' ? -1 : 1);
+            });
+
+            function animate(now) {
+                const remaining = Math.max(0, displayDuration - (now - cycleStartedAt));
+                updateCountdown(remaining);
+                if (activeIndex % 2 === 1 && remaining <= textExitDuration && remaining > 0 && !textExitStarted) {
+                    beginTextExit();
+                }
+                if (remaining === 0) {
+                    showSlide(activeIndex + 1, now);
+                }
+                animationFrameId = window.requestAnimationFrame(animate);
+            }
+
+            function startAnimation() {
+                if (!animationFrameId) animationFrameId = window.requestAnimationFrame(animate);
+            }
+
+            function stopAnimation() {
+                window.cancelAnimationFrame(animationFrameId);
+                animationFrameId = 0;
+            }
+
+            alignToViewport();
+            window.addEventListener('resize', alignToViewport);
+            updateCountdown(displayDuration);
+            startAnimation();
+            window.addEventListener('pagehide', stopAnimation);
+            window.addEventListener('pageshow', startAnimation);
+        }());
+    </script>
+
+    <section id="how-it-works" class="how-it-works-section" aria-labelledby="how-it-works-title">
+        <div class="how-it-works-heading">
+            <h2 id="how-it-works-title" class="section-heading-divider" th:text="#{home.how.title}">How The Platform Works?</h2>
+            <p th:text="#{how.description}">Discover services, connect with the right provider, and request your appointment through six simple steps.</p>
+        </div>
+
+        <div class="how-process-diagram">
+            <svg class="how-process-connectors" viewBox="0 0 1000 840" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+                <defs>
+                    <linearGradient id="how-process-gradient-1" gradientUnits="userSpaceOnUse" x1="500" y1="25" x2="842" y2="222">
+                        <stop offset="0" stop-color="#5da5dc"/><stop offset="1" stop-color="#3ab7af"/>
+                    </linearGradient>
+                    <linearGradient id="how-process-gradient-2" gradientUnits="userSpaceOnUse" x1="842" y1="222" x2="842" y2="618">
+                        <stop offset="0" stop-color="#3ab7af"/><stop offset="1" stop-color="#977dcd"/>
+                    </linearGradient>
+                    <linearGradient id="how-process-gradient-3" gradientUnits="userSpaceOnUse" x1="842" y1="618" x2="500" y2="815">
+                        <stop offset="0" stop-color="#977dcd"/><stop offset="1" stop-color="#dda748"/>
+                    </linearGradient>
+                    <linearGradient id="how-process-gradient-4" gradientUnits="userSpaceOnUse" x1="500" y1="815" x2="158" y2="618">
+                        <stop offset="0" stop-color="#dda748"/><stop offset="1" stop-color="#da7f48"/>
+                    </linearGradient>
+                    <linearGradient id="how-process-gradient-5" gradientUnits="userSpaceOnUse" x1="158" y1="618" x2="158" y2="222">
+                        <stop offset="0" stop-color="#da7f48"/><stop offset="1" stop-color="#43a771"/>
+                    </linearGradient>
+                    <linearGradient id="how-process-gradient-6" gradientUnits="userSpaceOnUse" x1="158" y1="222" x2="500" y2="25">
+                        <stop offset="0" stop-color="#43a771"/><stop offset="1" stop-color="#5da5dc"/>
+                    </linearGradient>
+                </defs>
+                <path class="how-process-path" d="M500 174a246 246 0 0 1 213 123" stroke="url(#how-process-gradient-1)"/>
+                <path class="how-process-path" d="M713 297a246 246 0 0 1 0 246" stroke="url(#how-process-gradient-2)"/>
+                <path class="how-process-path" d="M713 543a246 246 0 0 1-213 123" stroke="url(#how-process-gradient-3)"/>
+                <path class="how-process-path" d="M500 666a246 246 0 0 1-213-123" stroke="url(#how-process-gradient-4)"/>
+                <path class="how-process-path" d="M287 543a246 246 0 0 1 0-246" stroke="url(#how-process-gradient-5)"/>
+                <path class="how-process-path" d="M287 297A246 246 0 0 1 500 174" stroke="url(#how-process-gradient-6)"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(623 207) rotate(30)" fill="#3ab7af"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(746 420) rotate(90)" fill="#977dcd"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(623 633) rotate(150)" fill="#dda748"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(377 633) rotate(210)" fill="#da7f48"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(254 420) rotate(270)" fill="#43a771"/>
+                <path class="how-process-arrow" d="m-7-5 8 5-8 5z" transform="translate(377 207) rotate(330)" fill="#5da5dc"/>
+            </svg>
+            <div class="how-process-center">
+                <img th:src="@{/images/logo.png}" src="/images/logo.png" alt="" class="how-process-logo">
+                <span>ConversationHub</span>
+            </div>
+            <ol class="how-it-works-timeline">
+            <li class="how-it-works-step glass process-stage process-stage-01">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="m21 21-4.3-4.3"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step1.number}">STEP 01</span>
+                    <h3 th:text="#{how.step1.title}">Discover a Service</h3>
+                    <p th:text="#{how.step1.description}">Explore the available service categories, institutions, provider profiles, and appointment availability without creating an account.</p>
+                </div>
+            </li>
+            <li class="how-it-works-step glass process-stage process-stage-02">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="m16 11 2 2 4-4"/><path stroke-linecap="round" d="M16 21v-2a4 4 0 0 0-1-2.65"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step2.number}">STEP 02</span>
+                    <h3 th:text="#{how.step2.title}">Choose Your Provider</h3>
+                    <p th:text="#{how.step2.description}">Browse provider profiles and review their specialisations, institutional affiliations, and available appointment slots.</p>
+                </div>
+            </li>
+            <li class="how-it-works-step glass process-stage process-stage-03">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" d="M19 8v6m-3-3h6"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step3.number}">STEP 03</span>
+                    <h3 th:text="#{how.step3.title}">Create Your Account</h3>
+                    <p th:text="#{how.step3.description}">Register as a Seeker to access the appointment request functionality. An account is required before submitting an appointment request.</p>
+                </div>
+            </li>
+            <li class="how-it-works-step glass process-stage process-stage-04">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 2v4m8-4v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M12 12v6m-3-3h6"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step4.number}">STEP 04</span>
+                    <h3 th:text="#{how.step4.title}">Request an Appointment</h3>
+                    <p th:text="#{how.step4.description}">Select your preferred available date and time, provide the required information, and submit your appointment request.</p>
+                </div>
+            </li>
+            <li class="how-it-works-step glass process-stage process-stage-05">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step5.number}">STEP 05</span>
+                    <h3 th:text="#{how.step5.title}">Await the Decision</h3>
+                    <p th:text="#{how.step5.description}">Your request enters Pending status while the responsible provider or authorised appointment officer reviews it and makes a decision.</p>
+                </div>
+            </li>
+            <li class="how-it-works-step glass process-stage process-stage-06">
+                <div class="how-step-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 2v4m8-4v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="m8 15 2.5 2.5L16 12"/></svg>
+                </div>
+                <div class="how-step-content">
+                    <span class="how-step-number" th:text="#{how.step6.number}">STEP 06</span>
+                    <h3 th:text="#{how.step6.title}">Appointment Confirmed</h3>
+                    <p th:text="#{how.step6.description}">Once your request is approved, its status changes to Confirmed and the appointment slot is held for you.</p>
+                </div>
+            </li>
+            </ol>
+        </div>
+
+    </section>
+
+    <section class="home-why-section" aria-labelledby="home-why-title">
+        <div class="home-why-heading">
+            <h2 id="home-why-title" th:text="#{home.why.title}">Why Choose Conversation Hub?</h2>
+        </div>
+        <div class="home-why-list">
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature1.title}">One Platform for Multiple Services</h3>
+            </article>
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature2.title}">Verified Provider Information</h3>
+            </article>
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature3.title}">Availability Before You Request</h3>
+            </article>
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature4.title}">A Clear Appointment Process</h3>
+            </article>
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature5.title}">English and Kiswahili Access</h3>
+            </article>
+            <article class="why-feature">
+                <svg class="why-feature-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+                <h3 th:text="#{why.feature6.title}">Browse Before Registering</h3>
+            </article>
+        </div>
+    </section>
+
+    <div class="home-section-divider" aria-hidden="true"></div>
+
+    <section id="get-started" class="home-final-cta" aria-labelledby="final-cta-title">
+        <div><h2 id="final-cta-title" th:text="#{home.cta.title}">Ready to Get the Support You Need?</h2>
+            <p th:text="#{home.cta.description}">Join Conversation Hub and connect with the right service providers and institutions.</p></div>
+        <div class="flex flex-wrap gap-3"><a class="btn-primary rounded-xl px-6 py-3 font-bold" th:href="@{/register}" th:text="#{home.cta.create}">Create Account</a>
+            <a class="btn-soft rounded-xl px-6 py-3 font-bold" href="#services" th:text="#{home.cta.explore}">Explore Services</a></div>
+    </section>
+
 </section>
 </html>

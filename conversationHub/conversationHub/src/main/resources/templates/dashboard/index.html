@@ -1,6 +1,159 @@
 <!DOCTYPE html>
-<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{nav.dashboard} + ' - ' + #{app.name}, ~{::section})}">
-<section class="py-8 lg:py-10">
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{nav.dashboard} + ' - ' + #{app.name}, ~{::#dashboardContent})}">
+<div id="dashboardContent">
+<section class="seeker-account-page py-8 lg:py-10" th:if="${me.accountType.name() == 'SEEKER'}" id="seeker-dashboard"
+         th:attr="data-withdraw-confirm=#{seeker.appointments.confirmWithdraw},data-cancel-confirm=#{seeker.appointments.confirmCancel}">
+    <header class="seeker-welcome glass">
+        <div>
+            <div class="section-badge" th:text="#{seeker.dashboard.badge}">SEEKER SPACE</div>
+            <h1 class="font-display mt-4 text-4xl text-ink"><span th:text="#{dashboard.welcome}">Welcome</span>, <span th:text="${me.name}">User</span></h1>
+            <p class="mt-2 text-ink/65" th:text="#{seeker.dashboard.intro}">Your appointments and account, together in one place.</p>
+        </div>
+        <a th:href="@{/search}" class="btn-primary rounded-xl px-5 py-3 font-semibold" th:text="#{seeker.discover}">Discover services</a>
+    </header>
+
+    <div th:if="${success}" th:text="${success}" class="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" role="status"></div>
+    <div th:if="${error}" th:text="${error}" class="mt-5 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></div>
+
+    <div class="seeker-account-layout mt-7">
+        <div class="seeker-account-content">
+            <section aria-labelledby="seeker-overview-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.dashboard.overview}">OVERVIEW</p><h2 id="seeker-overview-title" class="font-display text-2xl" th:text="#{seeker.dashboard.summary}">Your activity</h2></div>
+                    <a class="seeker-text-link" href="#my-appointments" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
+                <div class="seeker-stat-grid">
+                    <article class="seeker-stat-card seeker-stat-analytics"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m5 10V5m5 14v-7m5 7V3M2 21h20"/></svg><span th:text="#{seeker.stat.total}">Total appointments</span></span><strong data-seeker-count="total" th:text="${#lists.size(bookings)}">0</strong></article>
+                    <article class="seeker-stat-card seeker-stat-pending"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg><span th:text="#{seeker.stat.pending}">Pending requests</span></span><strong data-seeker-count="pending">0</strong></article>
+                    <article class="seeker-stat-card seeker-stat-confirmed"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="m8 12 2.5 2.5L16 9"/></svg><span th:text="#{seeker.stat.confirmed}">Confirmed appointments</span></span><strong data-seeker-count="confirmed">0</strong></article>
+                    <article class="seeker-stat-card seeker-stat-upcoming"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg><span th:text="#{seeker.stat.upcoming}">Upcoming appointments</span></span><strong data-seeker-count="upcoming">0</strong></article>
+                    <article class="seeker-stat-card seeker-stat-unread"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg><span th:text="#{seeker.stat.unread}">Unread notifications</span></span><strong data-seeker-count="unread" th:text="${unreadCount}">0</strong></article>
+                </div>
+            </section>
+
+            <section class="seeker-panel glass" aria-labelledby="seeker-upcoming-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.appointments.next}">NEXT STEPS</p><h2 id="seeker-upcoming-title" class="font-display text-2xl" th:text="#{seeker.appointments.upcoming}">Upcoming appointments</h2></div></div>
+                <div id="seekerUpcomingPreview" class="seeker-upcoming-list" aria-live="polite"></div>
+                <p id="seekerUpcomingEmpty" class="seeker-empty-copy" th:text="#{seeker.appointments.noUpcoming}">No upcoming confirmed appointments.</p>
+            </section>
+
+            <section class="seeker-panel seeker-recent-panel" aria-labelledby="seeker-recent-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.dashboard.overview}">OVERVIEW</p><h2 id="seeker-recent-title" class="font-display text-2xl" th:text="#{seeker.activity.recent}">Recent activity</h2></div><a class="seeker-text-link" href="#my-appointments" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
+                <div id="seekerRecentPreview" class="seeker-recent-list">
+                    <article class="seeker-recent-item" th:each="b : ${bookings}" th:attr="data-recent-booking='',data-status=${b.status.name()},data-submitted-at=${b.submittedAt}">
+                        <span class="seeker-recent-marker" aria-hidden="true"></span><div><strong th:text="${b.providerName}">Provider</strong><p th:text="${b.serviceType != null ? b.serviceType : #messages.msg('seeker.appointments.serviceUnavailable')}">Service</p></div>
+                        <time th:datetime="${b.submittedAt}" th:text="${#temporals.format(b.submittedAt, 'dd MMM yyyy, HH:mm')}">Submitted</time>
+                        <span class="status-pill" th:classappend="' status-' + ${b.status}" th:text="#{${'booking.status.' + #strings.toLowerCase(b.status.name())}}">Status</span>
+                    </article>
+                    <p class="seeker-empty-copy" th:if="${#lists.isEmpty(bookings)}" th:text="#{seeker.activity.empty}">Appointment updates will appear here.</p>
+                </div>
+            </section>
+
+            <section class="seeker-panel glass" aria-labelledby="seeker-notification-preview-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.notifications.eyebrow}">UPDATES</p><h2 id="seeker-notification-preview-title" class="font-display text-2xl" th:text="#{seeker.notifications.preview}">Recent notifications</h2></div><a class="seeker-text-link" href="#my-notifications" th:text="#{seeker.notifications.viewAll}">View all</a></div>
+                <div class="seeker-notification-list">
+                    <article class="seeker-notification" th:each="n,stat : ${notifications}" th:if="${stat.index < 3}" th:classappend="${n.read} ? '' : ' is-unread'">
+                        <span class="seeker-unread-dot" aria-hidden="true" th:if="${!n.read}"></span>
+                        <div class="seeker-notification-copy"><p th:text="${n.message}">Notification message</p><time th:datetime="${n.createdAt}" th:text="${#temporals.format(n.createdAt, 'dd MMM yyyy, HH:mm')}">Date and time</time></div>
+                    </article>
+                    <p class="seeker-empty-copy" th:if="${#lists.isEmpty(notifications)}" th:text="#{dashboard.noNotifications}">No notifications yet.</p>
+                </div>
+            </section>
+
+            <section id="my-appointments" class="seeker-panel glass" aria-labelledby="seeker-appointments-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.nav.account}">MY ACCOUNT</p><h2 id="seeker-appointments-title" class="font-display text-2xl" th:text="#{seeker.nav.appointments}">My Appointments</h2></div>
+                    <a class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:href="@{/search}" th:text="#{seeker.discover}">Discover services</a></div>
+                <div class="seeker-appointment-tools">
+                    <label class="seeker-search-label"><span th:text="#{seeker.appointments.search}">Search your appointments</span><input id="seekerAppointmentSearch" type="search" class="field" th:placeholder="#{seeker.appointments.searchPlaceholder}" autocomplete="off"></label>
+                    <label class="seeker-filter-label"><span th:text="#{seeker.appointments.filter}">Filter by status</span><select id="seekerAppointmentStatus" class="field">
+                        <option value="all" th:text="#{seeker.filter.all}">All appointments</option>
+                        <option value="PENDING" th:text="#{booking.status.pending}">Pending</option><option value="CONFIRMED" th:text="#{booking.status.confirmed}">Confirmed</option>
+                        <option value="REJECTED" th:text="#{booking.status.rejected}">Rejected</option><option value="EXPIRED" th:text="#{booking.status.expired}">Expired</option>
+                        <option value="CANCELLED" th:text="#{booking.status.cancelled}">Cancelled</option><option value="COMPLETED" th:text="#{booking.status.completed}">Completed</option><option value="NO_SHOW" th:text="#{booking.status.no_show}">No-show</option>
+                    </select></label>
+                </div>
+                <div id="seekerAppointmentList" class="seeker-appointment-list">
+                    <article class="seeker-appointment-card" th:each="b : ${bookings}" th:attr="data-booking-card='',data-status=${b.status.name()},data-start-time=${b.startTime}">
+                        <div class="seeker-appointment-main">
+                            <div class="seeker-appointment-title"><div><h3 class="font-display text-xl" th:text="${b.serviceType != null ? b.serviceType : #messages.msg('seeker.appointments.serviceUnavailable')}">Service</h3><p class="text-ink/65" th:text="${b.providerName}">Provider</p></div>
+                                <span class="status-pill" th:classappend="' status-' + ${b.status}" th:text="#{${'booking.status.' + #strings.toLowerCase(b.status.name())}}">Pending</span></div>
+                            <div class="seeker-appointment-meta"><span th:text="${#temporals.format(b.startTime, 'EEE, dd MMM yyyy · HH:mm')}">Date and time</span><span th:if="${b.attendeeName != null and !b.attendeeName.isBlank()}" th:text="${#messages.msg('seeker.appointments.attendee') + ': ' + b.attendeeName}">Attendee</span></div>
+                            <details class="seeker-appointment-details"><summary th:text="#{seeker.appointments.details}">Appointment details</summary>
+                                <dl class="seeker-detail-grid">
+                                    <div><dt th:text="#{seeker.appointments.provider}">Provider</dt><dd th:text="${b.providerName}">Provider name</dd></div>
+                                    <div><dt th:text="#{seeker.appointments.service}">Service</dt><dd th:text="${b.serviceType != null ? b.serviceType : #messages.msg('seeker.appointments.serviceUnavailable')}">Service name</dd></div>
+                                    <div><dt th:text="#{seeker.appointments.attendee}">Attendee</dt><dd th:text="${b.attendeeName != null and !b.attendeeName.isBlank() ? b.attendeeName : me.name}">Attendee name</dd></div>
+                                    <div th:if="${b.relationship != null and !b.relationship.isBlank()}"><dt th:text="#{seeker.appointments.relationship}">Relationship</dt><dd th:text="${b.relationship}">Relationship</dd></div>
+                                    <div><dt th:text="#{seeker.appointments.submitted}">Request submitted</dt><dd th:text="${#temporals.format(b.submittedAt, 'dd MMM yyyy, HH:mm')}">Submitted time</dd></div>
+                                    <div th:if="${b.decidedAt != null}"><dt th:text="#{seeker.appointments.updated}">Last decision update</dt><dd th:text="${#temporals.format(b.decidedAt, 'dd MMM yyyy, HH:mm')}">Decision time</dd></div>
+                                    <div th:if="${b.expiresAt != null and b.status.name() == 'PENDING'}"><dt th:text="#{seeker.appointments.deadline}">Provider response deadline</dt><dd th:text="${#temporals.format(b.expiresAt, 'dd MMM yyyy, HH:mm')}">Deadline</dd></div>
+                                    <div th:if="${b.responseDeadlineHours != null}"><dt th:text="#{seeker.appointments.responseWindow}">Response window</dt><dd th:text="${b.responseDeadlineHours + ' ' + #messages.msg('seeker.appointments.hours')}">Hours</dd></div>
+                                    <div th:if="${b.cancellationRule != null and !b.cancellationRule.isBlank()}" class="seeker-detail-wide"><dt th:text="#{seeker.appointments.cancellationRules}">Cancellation rules</dt><dd th:text="${b.cancellationRule}">Rules</dd></div>
+                                    <div th:if="${b.decisionReason != null and !b.decisionReason.isBlank()}" class="seeker-detail-wide"><dt th:text="#{seeker.appointments.statusDetails}">Status details</dt><dd th:text="${b.decisionReason}">Reason</dd></div>
+                                </dl>
+                                <p class="seeker-integration-note" th:text="#{seeker.appointments.historyUnavailable}">Detailed status history and the original request message are not provided by the current appointment interface.</p>
+                            </details>
+                        </div>
+                        <div class="seeker-appointment-actions">
+                            <form th:if="${b.status.name() == 'PENDING'}" th:action="@{'/dashboard/bookings/' + ${b.id} + '/cancel'}" method="post" data-seeker-cancel="pending">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button type="submit" class="btn-soft seeker-cancel-action" th:text="#{seeker.appointments.withdraw}">Withdraw request</button>
+                            </form>
+                            <form th:if="${b.status.name() == 'CONFIRMED'}" th:action="@{'/dashboard/bookings/' + ${b.id} + '/cancel'}" method="post" data-seeker-cancel="confirmed">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button type="submit" class="btn-soft seeker-cancel-action" th:text="#{seeker.appointments.cancel}">Cancel appointment</button>
+                            </form>
+                            <button th:if="${b.status.name() == 'CONFIRMED'}" type="button" class="btn-soft seeker-unavailable-action" disabled th:text="#{seeker.appointments.rescheduleUnavailable}">Rescheduling unavailable</button>
+                        </div>
+                    </article>
+                </div>
+                <p id="seekerAppointmentEmpty" class="seeker-empty-copy" th:if="${#lists.isEmpty(bookings)}" th:text="#{seeker.appointments.empty}">Your appointment requests will appear here.</p>
+                <p id="seekerAppointmentNoMatch" class="seeker-empty-copy" hidden th:text="#{seeker.appointments.noMatch}">No appointments match your search.</p>
+            </section>
+
+            <section id="my-notifications" class="seeker-panel glass" aria-labelledby="seeker-notifications-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.notifications.eyebrow}">UPDATES</p><h2 id="seeker-notifications-title" class="font-display text-2xl" th:text="#{seeker.nav.notifications}">Notifications</h2></div></div>
+                <div class="seeker-notification-list">
+                    <article class="seeker-notification" th:each="n : ${notifications}" th:classappend="${n.read} ? '' : ' is-unread'">
+                        <span class="seeker-unread-dot" aria-hidden="true" th:if="${!n.read}"></span>
+                        <div class="seeker-notification-copy"><p th:text="${n.message}">Notification message</p><time th:datetime="${n.createdAt}" th:text="${#temporals.format(n.createdAt, 'dd MMM yyyy, HH:mm')}">Date and time</time>
+                            <a th:if="${n.bookingId != null}" class="seeker-text-link" href="#my-appointments" th:text="#{seeker.notifications.appointmentLink}">View appointment</a></div>
+                        <button th:if="${!n.read}" type="button" class="seeker-mark-read" th:attr="data-mark-read=${n.id}" th:text="#{seeker.notifications.markRead}">Mark as read</button>
+                    </article>
+                    <p th:if="${#lists.isEmpty(notifications)}" class="seeker-empty-copy" th:text="#{dashboard.noNotifications}">No notifications yet.</p>
+                </div>
+                <div class="seeker-notification-feedback" role="status" aria-live="polite"></div>
+            </section>
+
+            <section id="my-profile" class="seeker-panel glass" aria-labelledby="seeker-profile-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.profile.eyebrow}">YOUR DETAILS</p><h2 id="seeker-profile-title" class="font-display text-2xl" th:text="#{seeker.nav.profile}">My Profile</h2></div></div>
+                <dl class="seeker-profile-grid">
+                    <div><dt th:text="#{auth.register.name}">Full name</dt><dd th:text="${me.name}">Name</dd></div>
+                    <div><dt th:text="#{auth.register.phone}">Phone</dt><dd th:text="${me.phone}">Phone</dd></div>
+                    <div><dt th:text="#{auth.register.email}">Email</dt><dd th:text="${me.email != null and !me.email.isBlank() ? me.email : #messages.msg('seeker.profile.notProvided')}">Email</dd></div>
+                    <div><dt th:text="#{seeker.profile.verification}">Contact verification</dt><dd th:text="${me.verified ? #messages.msg('seeker.profile.verified') : #messages.msg('seeker.profile.unverified')}">Verification status</dd></div>
+                </dl>
+                <p class="seeker-integration-note" th:text="#{seeker.profile.editUnavailable}">Profile editing and contact verification are not available through the current backend interface.</p>
+            </section>
+
+            <section id="account-settings" class="seeker-panel glass" aria-labelledby="seeker-settings-title">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.settings.eyebrow}">PREFERENCES</p><h2 id="seeker-settings-title" class="font-display text-2xl" th:text="#{seeker.nav.settings}">Settings</h2></div></div>
+                <div class="seeker-settings-grid">
+                    <form id="seekerLanguageForm" class="seeker-setting-item" th:attr="data-saved-message=#{seeker.settings.saved}">
+                        <label for="seekerLanguage" th:text="#{seeker.settings.language}">Language preference</label>
+                        <select id="seekerLanguage" class="field" name="languageCode"><option value="EN" th:selected="${me.languageCode.name() == 'EN'}">English</option><option value="SW" th:selected="${me.languageCode.name() == 'SW'}">Kiswahili</option></select>
+                        <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" type="submit" th:text="#{seeker.settings.saveLanguage}">Save language</button>
+                    </form>
+                    <div class="seeker-setting-item"><h3 th:text="#{seeker.settings.password}">Password</h3><p th:text="#{seeker.settings.passwordUnavailable}">Password changes are not available through the current account interface.</p></div>
+                    <div class="seeker-setting-item"><h3 th:text="#{seeker.settings.privacy}">Privacy</h3><p th:text="#{seeker.settings.privacyText}">Only your account information and appointment records are shown in this private area.</p><a class="seeker-text-link" th:href="@{/privacy-policy}" th:text="#{footer.privacy}">Privacy Policy</a></div>
+                    <div class="seeker-setting-item"><h3 th:text="#{seeker.settings.deletion}">Account deletion</h3><p th:text="#{seeker.settings.deletionUnavailable}">Account deletion requests are not supported by the current backend interface.</p></div>
+                </div>
+                <p class="seeker-settings-feedback" role="status" aria-live="polite"></p>
+            </section>
+        </div>
+    </div>
+    <script th:src="@{/js/seeker-dashboard.js}" defer></script>
+</section>
+
+<section class="py-8 lg:py-10" th:unless="${me.accountType.name() == 'SEEKER'}">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between fade-up">
         <div>
             <div class="section-badge" th:text="${me.accountType}">ACCOUNT</div>
@@ -88,7 +241,7 @@
             <div th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-5" th:text="#{dashboard.pendingInstitutions}">Pending institution approvals</h2>
                 <div class="space-y-3">
-                    <div th:each="inst : ${pendingInstitutions}" class="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-white/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div th:each="inst : ${pendingInstitutions}" class="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-cream/70 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <div class="font-semibold" th:text="${inst.name}">Institution</div>
                             <div class="text-sm text-ink/55" th:text="${inst.type + ' • ' + inst.status}">Type</div>
@@ -109,7 +262,7 @@
                 <h2 class="font-display text-2xl mb-5" th:text="#{dashboard.notifications}">Notifications</h2>
                 <div class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
                     <div th:each="n : ${notifications}" class="rounded-2xl border p-4 transition"
-                         th:classappend="${n.read} ? 'border-ink/5 bg-white/50' : 'border-brand/15 bg-brand/[0.04]'">
+                         th:classappend="${n.read} ? 'border-ink/5 bg-cream/50' : 'border-brand/15 bg-brand/[0.04]'">
                         <div class="flex gap-3">
                             <div class="mt-0.5 h-2 w-2 shrink-0 rounded-full" th:classappend="${n.read} ? 'bg-ink/20' : 'bg-brand'"></div>
                             <div>
@@ -123,7 +276,7 @@
             </div>
 
             <!-- Account -->
-            <div class="rounded-[2rem] bg-gradient-to-br from-brand to-brand2 p-6 text-white shadow-soft">
+            <div class="brand-panel rounded-[2rem] p-6 text-white shadow-soft">
                 <h2 class="font-display text-2xl" th:text="#{dashboard.account}">Account</h2>
                 <div class="mt-5 space-y-3 text-sm">
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60" th:text="#{auth.register.phone}">Phone</span><span class="font-medium" th:text="${me.phone}">phone</span></div>
@@ -135,4 +288,5 @@
         </div>
     </div>
 </section>
+</div>
 </html>

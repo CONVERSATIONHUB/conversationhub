@@ -19,13 +19,18 @@ public class AdminBootstrap {
     @Bean
     CommandLineRunner bootstrapAdmin(AppUserRepository userRepository,
                                      AccountService accountService,
-                                     @Value("${app.admin.bootstrap.enabled:true}") boolean enabled,
-                                     @Value("${app.admin.name:Main Administrator}") String name,
-                                     @Value("${app.admin.phone:+255700000000}") String phone,
-                                     @Value("${app.admin.email:admin@conversationhub.local}") String email,
-                                     @Value("${app.admin.password:ChangeMe123!}") String password) {
+                                     @Value("${app.admin.bootstrap.enabled:false}") boolean enabled,
+                                     @Value("${app.admin.name:}") String name,
+                                     @Value("${app.admin.phone:}") String phone,
+                                     @Value("${app.admin.email:}") String email,
+                                     @Value("${app.admin.password:}") String password) {
         return args -> {
             if (!enabled) {
+                return;
+            }
+            if (name == null || name.isBlank() || phone == null || phone.isBlank()
+                    || password == null || password.isBlank()) {
+                log.warn("Admin bootstrap is enabled but APP_ADMIN_NAME, APP_ADMIN_PHONE, and APP_ADMIN_PASSWORD are required");
                 return;
             }
             if (userRepository.findByPhone(phone).isPresent()

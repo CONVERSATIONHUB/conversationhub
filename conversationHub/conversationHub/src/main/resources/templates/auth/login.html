@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{nav.login} + ' - ' + #{app.name}, ~{::section})}">
 <section class="py-10 lg:py-14">
-    <div class="mx-auto grid max-w-5xl overflow-hidden rounded-[2rem] border border-ink/10 bg-white/60 shadow-soft backdrop-blur lg:grid-cols-2">
+    <div class="mx-auto grid max-w-5xl overflow-hidden rounded-[2rem] border border-ink/10 bg-cream/60 shadow-soft backdrop-blur lg:grid-cols-2">
         <div class="p-8 sm:p-10 lg:p-12 fade-up">
             <a th:href="@{/}" class="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:underline">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -33,7 +33,7 @@
             </p>
         </div>
 
-        <div class="relative hidden overflow-hidden bg-gradient-to-br from-brand via-[#1a7270] to-[#124e4d] p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div class="brand-panel relative hidden overflow-hidden p-12 text-white lg:flex lg:flex-col lg:justify-between">
             <div class="absolute -top-20 -right-20 h-64 w-64 rounded-full bg-white/10 blur-3xl"></div>
             <div class="absolute bottom-0 left-0 h-48 w-48 rounded-full bg-accent/20 blur-3xl"></div>
             <div class="relative">

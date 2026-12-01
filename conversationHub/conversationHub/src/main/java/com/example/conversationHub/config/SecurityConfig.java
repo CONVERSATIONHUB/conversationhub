@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 
 @Configuration
 @EnableWebSecurity
@@ -21,9 +22,14 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        SavedRequestAwareAuthenticationSuccessHandler savedRequestHandler =
+                new SavedRequestAwareAuthenticationSuccessHandler();
+        savedRequestHandler.setDefaultTargetUrl("/dashboard");
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/services", "/providers", "/register", "/register/**",
+                        .requestMatchers("/", "/services", "/category/*/institutions", "/institutions/*", "/provider/*", "/appointment/request/*",
+                                "/providers", "/search", "/privacy-policy", "/terms-of-service",
+                                "/register", "/register/**",
                                 "/login", "/error", "/css/**", "/js/**", "/images/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register/**").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
@@ -35,7 +41,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
                 .formLogin(form -> form
                         .loginPage("/login")
-                        .defaultSuccessUrl("/dashboard", true)
+                        .successHandler((request, response, authentication) -> {
+                            Object target = request.getSession(false) == null ? null
+                                    : request.getSession(false).getAttribute("conversationHubAppointmentTarget");
+                            if (target instanceof String path && path.matches("/book/[0-9]+")) {
+                                request.getSession(false).removeAttribute("conversationHubAppointmentTarget");
+                                response.sendRedirect(path);
+                            } else {
+                                savedRequestHandler.onAuthenticationSuccess(request, response, authentication);
+                            }
+                        })
                         .permitAll())
                 .logout(logout -> logout.logoutSuccessUrl("/").permitAll())
                 .httpBasic(Customizer.withDefaults());

@@ -12,7 +12,7 @@
     </div>
 
     <div class="service-grid">
-        <article th:each="svc : ${services}" class="service-card">
+        <article th:each="svc : ${services}" class="service-card" th:attr="data-service-category=${svc.category}">
             <div class="service-card-heading">
                 <span class="service-card-category" th:text="${svc.category}">CATEGORY</span>
                 <span class="service-card-duration" th:text="${svc.durationMinutes + ' min'}">30 min</span>
@@ -29,6 +29,11 @@
     <div th:if="${#lists.isEmpty(services)}" class="surface-panel mt-4 rounded-2xl p-10 text-center">
         <h2 class="font-display text-2xl" th:text="#{services.empty.title}">No services available yet</h2>
         <p class="mt-2 text-ink/60" th:text="#{services.empty.desc}">Services will appear here once the catalogue is configured.</p>
+    </div>
+
+    <div id="serviceFilterEmpty" class="service-filter-empty surface-panel mt-4 rounded-2xl p-8 text-center" hidden aria-live="polite">
+        <h2 class="font-display text-xl" th:text="#{services.filter.empty}">No services found in this category.</h2>
+        <a th:href="@{/services}" class="service-card-link mt-3 justify-center" th:text="#{nav.allServices}">Browse all services</a>
     </div>
 </section>
 </html>

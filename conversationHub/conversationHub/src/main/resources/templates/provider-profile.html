@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(${provider.name} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section">
+    <article class="profile-panel glass">
+        <div class="provider-avatar profile-avatar" aria-hidden="true" th:text="${#strings.substring(provider.name,0,1)}">P</div>
+        <div><div class="section-badge" th:text="${provider.serviceType}">Service</div><h1 class="mt-3 font-display text-4xl text-ink" th:text="${provider.name}">Provider name</h1>
+            <p class="mt-2 text-brand" th:text="${provider.specialisation != null and !provider.specialisation.isBlank() ? provider.specialisation : provider.serviceType}">Specialization</p>
+            <p class="mt-3 text-ink/65" th:text="#{provider.profile.disclaimer}">This profile displays verified public information available on Conversation Hub.</p>
+            <a class="btn-primary mt-5 inline-flex rounded-xl px-5 py-3 font-bold" th:href="@{'/appointment/request/' + ${provider.id}}" th:text="#{home.providers.request}">Request Appointment</a></div>
+    </article>
+    <div class="profile-detail-grid mt-8">
+        <section class="glass rounded-2xl p-6"><h2 class="font-display text-2xl" th:text="#{provider.profile.services}">Services Offered</h2><p class="mt-3 text-ink/70" th:text="${provider.serviceType}">Service name</p></section>
+        <section class="glass rounded-2xl p-6"><h2 class="font-display text-2xl" th:text="#{provider.profile.about}">About the Provider</h2><p class="mt-3 text-ink/65" th:text="#{provider.profile.aboutUnavailable}">The provider has not added a biography or qualifications yet.</p>
+            <p class="mt-3 text-ink/70" th:text="${provider.specialisation != null and !provider.specialisation.isBlank() ? provider.specialisation : #messages.msg('provider.profile.specializationUnavailable')}">Specialization</p></section>
+        <section class="glass rounded-2xl p-6"><h2 class="font-display text-2xl" th:text="#{provider.profile.institution}">Associated institution</h2>
+            <p class="mt-3 text-ink/70" th:if="${providerDirectoryEntry.institutionName != null}" th:text="${providerDirectoryEntry.institutionName}">Institution</p><p class="mt-3 text-ink/65" th:if="${providerDirectoryEntry.institutionName == null}" th:text="#{provider.profile.independent}">Independent provider</p>
+            <p class="mt-2 text-sm text-ink/60" th:if="${providerDirectoryEntry.location != null}" th:text="${providerDirectoryEntry.location}">Location</p></section>
+        <section class="glass rounded-2xl p-6"><h2 class="font-display text-2xl" th:text="#{provider.profile.availability}">Availability</h2><p class="mt-3 text-ink/70" th:text="${providerHasAvailability ? #messages.msg('home.providers.available') : #messages.msg('home.providers.availabilityUnknown')}">Availability status</p></section>
+        <section class="glass rounded-2xl p-6"><h2 class="font-display text-2xl" th:text="#{provider.profile.appointment}">Appointment information</h2>
+            <p class="mt-3 text-ink/70" th:text="${#messages.msg('provider.profile.responseTime', provider.responseDeadlineHours)}">Expected response time</p>
+            <p class="mt-2 text-ink/65" th:text="${provider.serviceMode}">Appointment mode</p><p class="mt-2 text-ink/65" th:text="${provider.cancellationRule}">Cancellation terms</p></section>
+    </div>
+</section>
+</html>

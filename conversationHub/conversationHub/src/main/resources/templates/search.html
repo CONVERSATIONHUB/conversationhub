@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{search.pageTitle} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section search-page">
+    <header class="search-page-header fade-up">
+        <div>
+            <h1 class="mt-0 font-display text-4xl leading-tight tracking-tight text-ink" th:text="#{search.title}">Search Conversation Hub</h1>
+            <p class="mt-2 text-ink/65" th:text="${q.isBlank() ? #messages.msg('search.browseSummary') : #messages.msg('search.resultsFor', q)}">Search summary</p>
+        </div>
+        <form class="search-keyword-form" th:action="@{/search}" method="get" data-search-form>
+            <label class="sr-only" for="searchKeyword" th:text="#{search.inputLabel}">Search services, providers, or institutions</label>
+            <input id="searchKeyword" type="search" name="q" th:value="${q}" required maxlength="120"
+                   th:placeholder="#{search.placeholder}">
+            <button type="submit" class="btn-primary rounded-xl px-5 py-3 font-bold" th:text="#{search.button}">Search</button>
+        </form>
+        <p class="search-loading" role="status" aria-live="polite" hidden data-search-loading th:text="#{search.loading}">Searching current listings…</p>
+        <p class="search-warning" role="status" th:if="${warning != null}" th:text="${#messages.msg(warning)}">Review the search filters.</p>
+        <p class="search-result-count" aria-live="polite" th:text="${#messages.msg('search.resultCount', results.totalCount)}">0 matching results</p>
+    </header>
+
+    <div class="search-layout">
+        <form class="search-filter-panel" th:action="@{/search}" method="get" data-search-form>
+            <input type="hidden" name="q" th:value="${q}">
+            <div class="search-filter-heading">
+                <h2 th:text="#{search.filters.title}">Refine results</h2>
+                <a th:href="@{/search}" class="search-clear-all" th:text="#{search.clearAll}">Clear all</a>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterCategory" th:text="#{search.category.label}">Service category</label>
+                <select id="filterCategory" name="category">
+                    <option value="" th:text="#{search.category.all}">All categories</option>
+                    <option th:each="item : ${categories}" th:value="${item.name()}"
+                            th:text="${item.name() == 'INSTITUTIONAL' ? #messages.msg('search.category.institutional') : item.name() == 'HEALTHCARE' ? #messages.msg('search.category.healthcare') : item.name() == 'COUNSELLING_COMFORTING' ? #messages.msg('search.category.counselling') : #messages.msg('search.category.pastoral')}"
+                            th:selected="${category == item.name()}">Category</option>
+                </select>
+                <button type="submit" name="clear" value="category" th:if="${category != ''}" class="search-filter-clear" th:text="#{search.removeCategory}">Remove category</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterAvailability" th:text="#{search.availability.label}">Availability</label>
+                <select id="filterAvailability" name="availability">
+                    <option value="" th:text="#{search.availability.any}">Any availability</option>
+                    <option value="available" th:selected="${availability == 'available'}" th:text="#{search.availability.available}">Available</option>
+                    <option value="unavailable" th:selected="${availability == 'unavailable'}" th:text="#{search.availability.unavailable}">Unavailable</option>
+                </select>
+                <button type="submit" name="clear" value="availability" th:if="${availability != ''}" class="search-filter-clear" th:text="#{search.removeAvailability}">Remove availability</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterLocation" th:text="#{search.location.label}">Location</label>
+                <input id="filterLocation" type="search" name="location" th:value="${location}" th:placeholder="#{search.location.placeholder}">
+                <button type="submit" name="clear" value="location" th:if="${location != ''}" class="search-filter-clear" th:text="#{search.removeLocation}">Remove location</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterDate" th:text="#{search.date.label}">Appointment date</label>
+                <input id="filterDate" type="date" name="date" th:value="${date}">
+                <button type="submit" name="clear" value="date" th:if="${date != ''}" class="search-filter-clear" th:text="#{search.removeDate}">Remove date</button>
+            </div>
+
+            <div class="search-filter-field search-time-range">
+                <label for="filterTimeFrom" th:text="#{search.time.label}">Preferred time range</label>
+                <div class="search-time-inputs">
+                    <input id="filterTimeFrom" type="time" name="timeFrom" th:value="${timeFrom}" th:attr="aria-label=#{search.time.start}">
+                    <span aria-hidden="true" th:text="#{search.time.to}">to</span>
+                    <input type="time" name="timeTo" th:value="${timeTo}" th:attr="aria-label=#{search.time.end}">
+                </div>
+                <button type="submit" name="clear" value="time" th:if="${timeFrom != '' or timeTo != ''}" class="search-filter-clear" th:text="#{search.removeTime}">Remove time</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterInstitution" th:text="#{search.institution.label}">Institution</label>
+                <select id="filterInstitution" name="institution">
+                    <option value="" th:text="#{search.institution.all}">All institutions</option>
+                    <option th:each="item : ${allInstitutions}" th:value="${item.id()}" th:text="${item.name}"
+                            th:selected="${institution == #strings.toString(item.id)}">Institution</option>
+                </select>
+                <button type="submit" name="clear" value="institution" th:if="${institution != ''}" class="search-filter-clear" th:text="#{search.removeInstitution}">Remove institution</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterSpecialization" th:text="#{search.specialization.label}">Provider specialization</label>
+                <input id="filterSpecialization" type="search" name="specialization" th:value="${specialization}" th:placeholder="#{search.specialization.placeholder}">
+                <button type="submit" name="clear" value="specialization" th:if="${specialization != ''}" class="search-filter-clear" th:text="#{search.removeSpecialization}">Remove specialization</button>
+            </div>
+
+            <div class="search-filter-field">
+                <label for="filterSort" th:text="#{search.sort.label}">Sort results</label>
+                <select id="filterSort" name="sort">
+                    <option value="relevance" th:selected="${sort == 'relevance'}" th:text="#{search.sort.relevance}">Most relevant</option>
+                    <option value="name" th:selected="${sort == 'name'}" th:text="#{search.sort.name}">Name (A–Z)</option>
+                    <option value="availability" th:selected="${sort == 'availability'}" th:text="#{search.sort.availability}">Availability</option>
+                </select>
+            </div>
+            <button type="submit" class="btn-primary w-full rounded-xl px-4 py-3 font-bold" th:text="#{search.updateResults}">Update results</button>
+        </form>
+
+        <div class="search-results">
+            <div th:if="${results.totalCount == 0}" class="search-empty-state" role="status">
+                <h2 class="font-display text-2xl" th:text="#{search.empty.title}">No matching results</h2>
+                <p class="mt-2 text-ink/65" th:text="#{search.empty.message}">Try another keyword, broaden your filters, or clear all filters to browse current listings.</p>
+                <a class="btn-soft mt-5 inline-flex rounded-xl px-5 py-3 font-bold" th:href="@{/search}" th:text="#{search.clearFilters}">Clear filters</a>
+            </div>
+
+            <section class="search-result-group" th:if="${!#lists.isEmpty(results.services)}">
+                <h2><span th:text="#{search.group.services}">Services</span> <span th:text="${'(' + #lists.size(results.services) + ')'}">(0)</span></h2>
+                <div class="search-result-grid">
+                    <article class="search-result-card" th:each="service : ${results.services}">
+                        <span class="search-result-category" th:text="${service.category.name() == 'INSTITUTIONAL' ? #messages.msg('search.category.institutional') : service.category.name() == 'HEALTHCARE' ? #messages.msg('search.category.healthcare') : service.category.name() == 'COUNSELLING_COMFORTING' ? #messages.msg('search.category.counselling') : #messages.msg('search.category.pastoral')}">Category</span>
+                        <h3 th:text="${service.serviceType}">Service name</h3>
+                        <p th:if="${service.chargeInformation != null and !service.chargeInformation.isBlank()}" th:text="${#messages.msg('search.pricing', service.chargeInformation)}">Pricing information</p>
+                        <p class="search-result-meta" th:text="${#messages.msg('search.duration', service.durationMinutes)}">Duration</p>
+                        <div class="search-related-links" th:each="provider : ${results.providers}" th:if="${provider.serviceId == service.id}">
+                            <a th:href="@{'/provider/' + ${provider.id}}" th:text="${#messages.msg('search.viewProvider', provider.name)}">View provider</a>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="search-result-group" th:if="${!#lists.isEmpty(results.providers)}">
+                <h2><span th:text="#{search.group.providers}">Providers</span> <span th:text="${'(' + #lists.size(results.providers) + ')'}">(0)</span></h2>
+                <div class="search-result-grid">
+                    <article class="search-result-card" th:each="provider : ${results.providers}">
+                        <div class="search-provider-heading">
+                            <span class="search-provider-avatar" aria-hidden="true" th:text="${#strings.substring(provider.name, 0, 1)}">P</span>
+                            <div>
+                                <h3 th:text="${provider.name}">Provider name</h3>
+                                <p class="search-result-category" th:text="${provider.specialisation != null and !provider.specialisation.isBlank() ? provider.specialisation : provider.serviceType}">Specialization</p>
+                            </div>
+                        </div>
+                        <p th:if="${provider.institutionName != null}" th:text="${provider.institutionName}">Institution</p>
+                        <p th:if="${provider.location != null and !provider.location.isBlank()}" th:text="${provider.location}">Location</p>
+                        <p class="search-result-meta" th:if="${provider.available}" th:text="${#messages.msg('search.availableAt', #temporals.format(provider.nextAvailable, 'EEE, dd MMM, HH:mm'))}">Available</p>
+                        <p class="search-result-meta" th:unless="${provider.available}" th:text="#{search.unavailable}">No available appointment found in this search window</p>
+                            <a class="search-profile-link" th:href="@{'/provider/' + ${provider.id}}"><span th:text="#{search.providerProfile}">View provider profile</span> <span aria-hidden="true">→</span></a>
+                    </article>
+                </div>
+            </section>
+
+            <section class="search-result-group" th:if="${!#lists.isEmpty(results.institutions)}">
+                <h2><span th:text="#{search.group.institutions}">Institutions</span> <span th:text="${'(' + #lists.size(results.institutions) + ')'}">(0)</span></h2>
+                <div class="search-result-grid">
+                    <article class="search-result-card" th:each="item : ${results.institutions}">
+                        <h3 th:text="${item.name}">Institution name</h3>
+                        <p th:text="${item.type}">Institution type</p>
+                        <p th:if="${item.location != null and !item.location.isBlank()}" th:text="${item.location}">Location</p>
+                        <div class="search-result-meta" th:each="provider : ${results.providers}" th:if="${provider.institutionId == item.id}">
+                            <a th:href="@{'/provider/' + ${provider.id}}" th:text="${provider.serviceType}">Available service</a>
+                        </div>
+                        <a class="search-profile-link" th:href="@{'/institutions/' + ${item.id}}"><span th:text="#{search.institutionDetails}">View institution details</span> <span aria-hidden="true">→</span></a>
+                    </article>
+                </div>
+            </section>
+        </div>
+    </div>
+    <script>
+        (function () {
+            document.querySelectorAll('[data-search-form]').forEach(function (form) {
+                form.addEventListener('submit', function () {
+                    const loading = document.querySelector('[data-search-loading]');
+                    if (loading) loading.hidden = false;
+                    const button = form.querySelector('button[type="submit"]');
+                    if (button && !button.name) button.disabled = true;
+                });
+            });
+        }());
+    </script>
+</section>
+</html>
