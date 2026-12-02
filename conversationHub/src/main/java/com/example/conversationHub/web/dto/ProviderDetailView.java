@@ -25,4 +25,8 @@ public record ProviderDetailView(
         Integer availableSlots,
         boolean hasAvailableSlots
 ) {
+    /** Template compatibility alias. */
+    public String serviceMode() {
+        return mode;
+    }
 }

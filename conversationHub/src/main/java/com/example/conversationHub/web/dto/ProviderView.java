@@ -19,4 +19,13 @@ public record ProviderView(
         Integer availableSlots,
         boolean hasAvailableSlots
 ) {
+    /** Template compatibility alias. */
+    public String institutionName() {
+        return affiliation;
+    }
+
+    /** Template compatibility alias. */
+    public boolean available() {
+        return hasAvailableSlots;
+    }
 }

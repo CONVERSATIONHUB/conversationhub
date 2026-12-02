@@ -28,10 +28,26 @@ public class SeekerRegistrationService {
         this.userRepository = userRepository;
     }
 
-    /** Backwards-compatible entry point returning only the new user id. */
+    /** MVC registration: create a verified seeker so they can log in immediately. */
     @Transactional
     public Long registerSeeker(RegisterSeekerRequest request) {
-        return registerWithVerification(request).userId();
+        AppUser user = accountService.createUser(
+                request.name(),
+                request.phone(),
+                request.email(),
+                request.password(),
+                AccountType.SEEKER,
+                "SEEKER",
+                request.languageCode(),
+                null,
+                true
+        );
+        user.setConsentGiven(request.consentGiven());
+        if (request.consentGiven()) {
+            user.setConsentAt(LocalDateTime.now());
+        }
+        userRepository.save(user);
+        return user.getId();
     }
 
     /**

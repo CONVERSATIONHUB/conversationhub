@@ -25,7 +25,7 @@ public class AdminBootstrap {
                                      @Value("${app.admin.name:Main Administrator}") String name,
                                      @Value("${app.admin.phone:+255700000000}") String phone,
                                      @Value("${app.admin.email:admin@conversationhub.local}") String email,
-                                     @Value("${app.admin.password:ChangeMe123!}") String password) {
+                                     @Value("${app.admin.password:Admin123!}") String password) {
         return args -> {
             if (!enabled) {
                 return;

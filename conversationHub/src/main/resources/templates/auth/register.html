@@ -68,6 +68,13 @@
                             </select>
                         </div>
                     </div>
+                    <div>
+                        <label class="flex items-start gap-3 text-sm text-ink/80">
+                            <input class="mt-1 h-4 w-4" type="checkbox" th:field="*{consentGiven}" required>
+                            <span th:text="#{auth.register.consent}">I agree to the terms and consent to data processing.</span>
+                        </label>
+                        <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('consentGiven')}" th:errors="*{consentGiven}"></p>
+                    </div>
                     <button type="submit" class="btn-primary w-full rounded-2xl px-5 py-3.5 font-semibold" th:text="#{auth.register.submit}">Create seeker account</button>
                 </form>
                 <p class="mt-6 text-sm text-ink/65">
