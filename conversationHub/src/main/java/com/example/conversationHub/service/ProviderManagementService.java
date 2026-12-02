@@ -12,6 +12,7 @@ import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.domain.enums.VerificationDecision;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AppUserRepository;
+import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.repository.VerificationRecordRepository;
@@ -37,6 +38,7 @@ public class ProviderManagementService {
     private final ServiceRepository serviceRepository;
     private final AppUserRepository userRepository;
     private final VerificationRecordRepository verificationRecordRepository;
+    private final InstitutionRepository institutionRepository;
     private final AccountService accountService;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
@@ -45,6 +47,7 @@ public class ProviderManagementService {
                                      ServiceRepository serviceRepository,
                                      AppUserRepository userRepository,
                                      VerificationRecordRepository verificationRecordRepository,
+                                     InstitutionRepository institutionRepository,
                                      AccountService accountService,
                                      AuditService auditService,
                                      CurrentUserService currentUserService) {
@@ -52,6 +55,7 @@ public class ProviderManagementService {
         this.serviceRepository = serviceRepository;
         this.userRepository = userRepository;
         this.verificationRecordRepository = verificationRecordRepository;
+        this.institutionRepository = institutionRepository;
         this.accountService = accountService;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
@@ -94,7 +98,8 @@ public class ProviderManagementService {
 
     public Long createInstitutionalProvider(Long institutionId, String username,
                                             CreateInstitutionalProviderRequest request) {
-        AppUser manager = requireCenterManager(username, institutionId);
+        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
+        Institution institution = requireApprovedInstitution(institutionId);
         ServiceEntity service = requireService(request.serviceId());
         requireInstitutionalService(service);
 
@@ -106,13 +111,13 @@ public class ProviderManagementService {
                 AccountType.INSTITUTIONAL_PROVIDER,
                 "INSTITUTIONAL_PROVIDER",
                 request.languageCode(),
-                manager.getInstitution(),
+                institution,
                 false
         );
 
         Provider provider = buildProvider(
                 user,
-                manager.getInstitution(),
+                institution,
                 service,
                 request.name(),
                 request.specialisation(),
@@ -124,9 +129,9 @@ public class ProviderManagementService {
                 request.qualifications(), request.minLeadTimeHours(), request.cancellationCutoffHours(),
                 request.noShowRule(), request.noShowRestrictionHours());
         Provider saved = linkAndSave(user, provider);
-        recordVerification(saved, manager.getInstitution(), null, VerificationDecision.PENDING,
+        recordVerification(saved, institution, null, VerificationDecision.PENDING,
                 request.documentReference());
-        auditService.record(manager, "INSTITUTIONAL_PROVIDER_CREATED", "PROVIDER", saved.getId());
+        auditService.record(actor, "INSTITUTIONAL_PROVIDER_CREATED", "PROVIDER", saved.getId());
         return saved.getId();
     }
 
@@ -143,7 +148,7 @@ public class ProviderManagementService {
 
     @Transactional(readOnly = true)
     public List<ManagedProviderView> listInstitutionProviders(Long institutionId, String username) {
-        requireCenterManager(username, institutionId);
+        requireInstitutionManagerOrAdmin(username, institutionId);
         return providerRepository.findByInstitution_Id(institutionId).stream()
                 .map(this::toView)
                 .toList();
@@ -181,10 +186,10 @@ public class ProviderManagementService {
     /** PUT /api/institutions/{id}/providers/{providerId}: manager-scoped profile update. */
     public void updateInstitutionalProvider(Long institutionId, Long providerId, String username,
                                             ProviderUpdateRequest request) {
-        AppUser manager = requireCenterManager(username, institutionId);
+        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
         applyProfileUpdate(provider, request);
-        auditService.record(manager, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
+        auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
     }
 
     /**
@@ -250,9 +255,10 @@ public class ProviderManagementService {
 
     private void decideInstitutional(Long institutionId, Long providerId, String username,
                                      boolean approved, String action) {
-        AppUser manager = requireCenterManager(username, institutionId);
+        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
+        Institution institution = requireApprovedInstitution(institutionId);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
-        applyDecision(provider, approved, manager.getInstitution(), manager, action);
+        applyDecision(provider, approved, institution, actor, action);
     }
 
     private void applyDecision(Provider provider, boolean approved, Institution institution,
@@ -505,13 +511,17 @@ public class ProviderManagementService {
         return user;
     }
 
-    private AppUser requireCenterManager(String username, Long institutionId) {
+    private AppUser requireInstitutionManagerOrAdmin(String username, Long institutionId) {
         if (username == null || username.isBlank()) {
-            throw new ForbiddenException("Center manager access is required");
+            throw new ForbiddenException("Institution manager or administrator access is required");
         }
         AppUser user = currentUserService.require(username);
+        if (user.getAccountType() == AccountType.MAIN_ADMIN) {
+            requireApprovedInstitution(institutionId);
+            return user;
+        }
         if (user.getAccountType() != AccountType.CENTER_MANAGER) {
-            throw new ForbiddenException("Center manager access is required");
+            throw new ForbiddenException("Institution manager or administrator access is required");
         }
         if (user.getInstitution() == null
                 || !Objects.equals(user.getInstitution().getId(), institutionId)) {
@@ -521,6 +531,15 @@ public class ProviderManagementService {
             throw new ForbiddenException("Institution is not approved");
         }
         return user;
+    }
+
+    private Institution requireApprovedInstitution(Long institutionId) {
+        Institution institution = institutionRepository.findById(institutionId)
+                .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
+        if (institution.getStatus() != InstitutionStatus.APPROVED) {
+            throw new ForbiddenException("Institution is not approved");
+        }
+        return institution;
     }
 
     private ManagedProviderView toView(Provider provider) {

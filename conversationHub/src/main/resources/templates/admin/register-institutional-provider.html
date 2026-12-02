@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page('Register Institutional Provider - ' + #{app.name}, ~{::#adminRegInstProv})}">
+<div id="adminRegInstProv">
+<section class="py-8 lg:py-10">
+  <div class="glass rounded-[2rem] p-6 sm:p-8 max-w-4xl mx-auto">
+    <div class="section-badge">MAIN ADMIN</div>
+    <h1 class="font-display mt-4 text-3xl text-ink">Register institutional provider</h1>
+    <p class="mt-2 text-sm text-ink/60">Create a provider account under the selected institution.</p>
+    <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
+    <form th:action="@{'/dashboard/admin/institutions/' + ${institutionId} + '/providers/register'}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
+      <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <label class="block text-sm">Name<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="name" required></label>
+      <label class="block text-sm">Phone<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="phone" required></label>
+      <label class="block text-sm">Email<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="email" type="email"></label>
+      <label class="block text-sm">Password<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="password" type="password" minlength="8" required></label>
+      <label class="block text-sm">Language
+        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="languageCode" required>
+          <option th:each="l : ${languages}" th:value="${l}" th:text="${l}">EN</option>
+        </select>
+      </label>
+      <label class="block text-sm">Service
+        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="serviceId" required>
+          <option th:each="s : ${services}" th:value="${s.id}" th:text="${s.name}">Service</option>
+        </select>
+      </label>
+      <label class="block text-sm">Specialisation<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="specialisation"></label>
+      <label class="block text-sm">Service mode
+        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="serviceMode" required>
+          <option th:each="m : ${serviceModes}" th:value="${m}" th:text="${m}">MODE</option>
+        </select>
+      </label>
+      <label class="block text-sm">Response deadline (hours)<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="responseDeadlineHours" type="number" min="1" value="24" required></label>
+      <label class="block text-sm">Cancellation rule<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="cancellationRule" required></label>
+      <label class="block text-sm">Location<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="location"></label>
+      <label class="block text-sm">Document reference<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="documentReference"></label>
+      <label class="block text-sm sm:col-span-2">Identity details<textarea class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="identityDetails" rows="2"></textarea></label>
+      <label class="block text-sm sm:col-span-2">Qualifications<textarea class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="qualifications" rows="2"></textarea></label>
+      <div class="sm:col-span-2 flex gap-3 mt-2">
+        <button class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Register provider</button>
+        <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+</div>
+</html>

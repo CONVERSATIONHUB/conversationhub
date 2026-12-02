@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page('Register Institution - ' + #{app.name}, ~{::#adminRegInst})}">
+<div id="adminRegInst">
+<section class="py-8 lg:py-10">
+  <div class="glass rounded-[2rem] p-6 sm:p-8 max-w-4xl mx-auto">
+    <div class="section-badge">MAIN ADMIN</div>
+    <h1 class="font-display mt-4 text-3xl text-ink">Register institution</h1>
+    <p class="mt-2 text-sm text-ink/60">Create an institution and its manager account. The institution will be submitted for approval.</p>
+    <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
+    <form th:action="@{/dashboard/admin/institutions/register}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
+      <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <div class="sm:col-span-2 font-semibold text-ink">Institution details</div>
+      <label class="block text-sm">Name<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionName" required></label>
+      <label class="block text-sm">Type
+        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionType" required>
+          <option th:each="t : ${institutionTypes}" th:value="${t}" th:text="${t}">TYPE</option>
+        </select>
+      </label>
+      <label class="block text-sm">Location<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionLocation"></label>
+      <label class="block text-sm">Contact phone<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactPhone"></label>
+      <label class="block text-sm">Contact email<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactEmail" type="email"></label>
+      <label class="block text-sm">Contact address<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactAddress"></label>
+      <div class="sm:col-span-2 font-semibold text-ink mt-2">Center manager account</div>
+      <label class="block text-sm">Manager name<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerName" required></label>
+      <label class="block text-sm">Manager phone<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerPhone" required></label>
+      <label class="block text-sm">Manager email<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerEmail" type="email"></label>
+      <label class="block text-sm">Manager password<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerPassword" type="password" minlength="8" required></label>
+      <label class="block text-sm">Language
+        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="languageCode" required>
+          <option th:each="l : ${languages}" th:value="${l}" th:text="${l}">EN</option>
+        </select>
+      </label>
+      <div class="sm:col-span-2 flex gap-3 mt-2">
+        <button class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Register institution</button>
+        <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+</div>
+</html>
