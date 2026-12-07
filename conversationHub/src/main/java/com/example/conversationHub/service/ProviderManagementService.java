@@ -2,16 +2,20 @@ package com.example.conversationHub.service;
 
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.Institution;
+import com.example.conversationHub.domain.InstitutionMembership;
+import com.example.conversationHub.domain.InstitutionRole;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.VerificationRecord;
 import com.example.conversationHub.domain.enums.AccountType;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.domain.enums.VerificationDecision;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AppUserRepository;
+import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
@@ -39,7 +43,10 @@ public class ProviderManagementService {
     private final AppUserRepository userRepository;
     private final VerificationRecordRepository verificationRecordRepository;
     private final InstitutionRepository institutionRepository;
+    private final InstitutionMembershipRepository membershipRepository;
     private final AccountService accountService;
+    private final InstitutionAccessService accessService;
+    private final InstitutionRoleService roleService;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
 
@@ -48,7 +55,10 @@ public class ProviderManagementService {
                                      AppUserRepository userRepository,
                                      VerificationRecordRepository verificationRecordRepository,
                                      InstitutionRepository institutionRepository,
+                                     InstitutionMembershipRepository membershipRepository,
                                      AccountService accountService,
+                                     InstitutionAccessService accessService,
+                                     InstitutionRoleService roleService,
                                      AuditService auditService,
                                      CurrentUserService currentUserService) {
         this.providerRepository = providerRepository;
@@ -56,7 +66,10 @@ public class ProviderManagementService {
         this.userRepository = userRepository;
         this.verificationRecordRepository = verificationRecordRepository;
         this.institutionRepository = institutionRepository;
+        this.membershipRepository = membershipRepository;
         this.accountService = accountService;
+        this.accessService = accessService;
+        this.roleService = roleService;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
     }
@@ -98,8 +111,10 @@ public class ProviderManagementService {
 
     public Long createInstitutionalProvider(Long institutionId, String username,
                                             CreateInstitutionalProviderRequest request) {
-        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
+        AppUser actor = accessService.requireUser(username);
+        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_MANAGE);
         Institution institution = requireApprovedInstitution(institutionId);
+        roleService.ensureDefaultRoles(institution, actor);
         ServiceEntity service = requireService(request.serviceId());
         requireInstitutionalService(service);
 
@@ -129,6 +144,7 @@ public class ProviderManagementService {
                 request.qualifications(), request.minLeadTimeHours(), request.cancellationCutoffHours(),
                 request.noShowRule(), request.noShowRestrictionHours());
         Provider saved = linkAndSave(user, provider);
+        assignProviderMembership(institution, user, actor);
         recordVerification(saved, institution, null, VerificationDecision.PENDING,
                 request.documentReference());
         auditService.record(actor, "INSTITUTIONAL_PROVIDER_CREATED", "PROVIDER", saved.getId());
@@ -148,7 +164,12 @@ public class ProviderManagementService {
 
     @Transactional(readOnly = true)
     public List<ManagedProviderView> listInstitutionProviders(Long institutionId, String username) {
-        requireInstitutionManagerOrAdmin(username, institutionId);
+        accessService.requireAny(institutionId, username,
+                InstitutionPermission.PROVIDER_MANAGE,
+                InstitutionPermission.PROVIDER_VERIFY,
+                InstitutionPermission.SCHEDULE_MANAGE_ALL,
+                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED,
+                InstitutionPermission.REPORT_VIEW);
         return providerRepository.findByInstitution_Id(institutionId).stream()
                 .map(this::toView)
                 .toList();
@@ -186,7 +207,8 @@ public class ProviderManagementService {
     /** PUT /api/institutions/{id}/providers/{providerId}: manager-scoped profile update. */
     public void updateInstitutionalProvider(Long institutionId, Long providerId, String username,
                                             ProviderUpdateRequest request) {
-        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
+        AppUser actor = accessService.requireUser(username);
+        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_MANAGE);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
         applyProfileUpdate(provider, request);
         auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
@@ -204,11 +226,9 @@ public class ProviderManagementService {
         boolean admin = actor.getAccountType() == AccountType.MAIN_ADMIN;
         boolean owner = actor.getProvider() != null
                 && Objects.equals(actor.getProvider().getId(), provider.getId());
-        boolean manager = actor.getAccountType() == AccountType.CENTER_MANAGER
-                && provider.getInstitution() != null
-                && actor.getInstitution() != null
-                && Objects.equals(provider.getInstitution().getId(), actor.getInstitution().getId())
-                && provider.getInstitution().getStatus() == InstitutionStatus.APPROVED;
+        boolean manager = provider.getInstitution() != null
+                && accessService.hasPermission(provider.getInstitution().getId(), actor,
+                        InstitutionPermission.PROVIDER_MANAGE);
         if (!admin && !owner && !manager) {
             throw new ForbiddenException("Not authorised to deactivate this provider");
         }
@@ -255,7 +275,8 @@ public class ProviderManagementService {
 
     private void decideInstitutional(Long institutionId, Long providerId, String username,
                                      boolean approved, String action) {
-        AppUser actor = requireInstitutionManagerOrAdmin(username, institutionId);
+        AppUser actor = accessService.requireUser(username);
+        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_VERIFY);
         Institution institution = requireApprovedInstitution(institutionId);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
         applyDecision(provider, approved, institution, actor, action);
@@ -468,6 +489,20 @@ public class ProviderManagementService {
         return saved;
     }
 
+    private void assignProviderMembership(Institution institution, AppUser user, AppUser actor) {
+        InstitutionRole providerRole = roleService.defaultRole(institution.getId(),
+                InstitutionRole.SYSTEM_PROVIDER);
+        InstitutionMembership membership = membershipRepository
+                .findByInstitution_IdAndUser_Id(institution.getId(), user.getId())
+                .orElseGet(InstitutionMembership::new);
+        membership.setInstitution(institution);
+        membership.setUser(user);
+        membership.setRole(providerRole);
+        membership.setActive(true);
+        InstitutionMembership saved = membershipRepository.save(membership);
+        auditService.record(actor, "ROLE_ASSIGNED", "INSTITUTION_MEMBERSHIP", saved.getId());
+    }
+
     private void recordVerification(Provider provider, Institution institution,
                                     AppUser decidedBy, VerificationDecision decision) {
         recordVerification(provider, institution, decidedBy, decision, null);
@@ -507,28 +542,6 @@ public class ProviderManagementService {
         AppUser user = currentUserService.require(username);
         if (user.getAccountType() != AccountType.MAIN_ADMIN) {
             throw new ForbiddenException("Main administrator access is required");
-        }
-        return user;
-    }
-
-    private AppUser requireInstitutionManagerOrAdmin(String username, Long institutionId) {
-        if (username == null || username.isBlank()) {
-            throw new ForbiddenException("Institution manager or administrator access is required");
-        }
-        AppUser user = currentUserService.require(username);
-        if (user.getAccountType() == AccountType.MAIN_ADMIN) {
-            requireApprovedInstitution(institutionId);
-            return user;
-        }
-        if (user.getAccountType() != AccountType.CENTER_MANAGER) {
-            throw new ForbiddenException("Institution manager or administrator access is required");
-        }
-        if (user.getInstitution() == null
-                || !Objects.equals(user.getInstitution().getId(), institutionId)) {
-            throw new ForbiddenException("Institution access is required");
-        }
-        if (user.getInstitution().getStatus() != InstitutionStatus.APPROVED) {
-            throw new ForbiddenException("Institution is not approved");
         }
         return user;
     }

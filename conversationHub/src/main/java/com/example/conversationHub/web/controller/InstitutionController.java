@@ -1,13 +1,18 @@
 package com.example.conversationHub.web.controller;
 
+import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
 import com.example.conversationHub.service.ProviderManagementService;
 import com.example.conversationHub.service.StaffService;
 import com.example.conversationHub.web.dto.ApiResponse;
+import com.example.conversationHub.web.dto.AssignProvidersRequest;
+import com.example.conversationHub.web.dto.AssignRoleRequest;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.CreateStaffRequest;
 import com.example.conversationHub.web.dto.InstitutionRequest;
+import com.example.conversationHub.web.dto.InstitutionRoleRequest;
 import com.example.conversationHub.web.dto.ProviderUpdateRequest;
+import com.example.conversationHub.web.dto.RolePermissionsRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,13 +33,16 @@ public class InstitutionController {
     private final StaffService staffService;
     private final ProviderManagementService providerManagementService;
     private final InstitutionService institutionService;
+    private final InstitutionRoleService roleService;
 
     public InstitutionController(StaffService staffService,
                                  ProviderManagementService providerManagementService,
-                                 InstitutionService institutionService) {
+                                 InstitutionService institutionService,
+                                 InstitutionRoleService roleService) {
         this.staffService = staffService;
         this.providerManagementService = providerManagementService;
         this.institutionService = institutionService;
+        this.roleService = roleService;
     }
 
     @PutMapping("/{institutionId}")
@@ -140,5 +148,76 @@ public class InstitutionController {
         providerManagementService.rejectInstitutionalProvider(
                 institutionId, providerId, authentication.getName());
         return ApiResponse.ok("Institutional provider rejected", null);
+    }
+
+    // ---------------------------------------------------------------------
+    // Institution-defined roles and permissions (FR-2.5)
+    // ---------------------------------------------------------------------
+
+    @GetMapping("/{institutionId}/roles")
+    public ApiResponse roles(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Institution roles retrieved",
+                roleService.listRoles(institutionId, authentication.getName()));
+    }
+
+    @GetMapping("/{institutionId}/permissions")
+    public ApiResponse permissions(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Permission catalogue retrieved",
+                roleService.permissionCatalog(institutionId, authentication.getName()));
+    }
+
+    @PostMapping("/{institutionId}/roles")
+    public ResponseEntity<ApiResponse> createRole(@PathVariable Long institutionId,
+                                                  Authentication authentication,
+                                                  @Valid @RequestBody InstitutionRoleRequest request) {
+        Long id = roleService.createRole(institutionId, authentication.getName(), request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Institution role created", id));
+    }
+
+    @PutMapping("/{institutionId}/roles/{roleId}")
+    public ApiResponse updateRole(@PathVariable Long institutionId,
+                                  @PathVariable Long roleId,
+                                  Authentication authentication,
+                                  @Valid @RequestBody InstitutionRoleRequest request) {
+        roleService.updateRole(institutionId, roleId, authentication.getName(), request);
+        return ApiResponse.ok("Institution role updated", null);
+    }
+
+    @PutMapping("/{institutionId}/roles/{roleId}/permissions")
+    public ApiResponse updateRolePermissions(@PathVariable Long institutionId,
+                                             @PathVariable Long roleId,
+                                             Authentication authentication,
+                                             @Valid @RequestBody RolePermissionsRequest request) {
+        roleService.updateRolePermissions(institutionId, roleId, authentication.getName(),
+                request.permissions());
+        return ApiResponse.ok("Institution role permissions updated", null);
+    }
+
+    @DeleteMapping("/{institutionId}/roles/{roleId}")
+    public ApiResponse deleteRole(@PathVariable Long institutionId,
+                                  @PathVariable Long roleId,
+                                  Authentication authentication) {
+        roleService.deleteRole(institutionId, roleId, authentication.getName());
+        return ApiResponse.ok("Institution role deleted", null);
+    }
+
+    @PutMapping("/{institutionId}/staff/{userId}/role")
+    public ApiResponse changeStaffRole(@PathVariable Long institutionId,
+                                       @PathVariable Long userId,
+                                       Authentication authentication,
+                                       @Valid @RequestBody AssignRoleRequest request) {
+        staffService.changeRole(institutionId, userId, request.roleId(), authentication.getName());
+        return ApiResponse.ok("Staff role updated", null);
+    }
+
+    @PutMapping("/{institutionId}/staff/{userId}/providers")
+    public ApiResponse setStaffProviders(@PathVariable Long institutionId,
+                                         @PathVariable Long userId,
+                                         Authentication authentication,
+                                         @Valid @RequestBody AssignProvidersRequest request) {
+        staffService.setAssignedProviders(institutionId, userId, request.providerIds(),
+                authentication.getName());
+        return ApiResponse.ok("Staff provider scope updated", null);
     }
 }

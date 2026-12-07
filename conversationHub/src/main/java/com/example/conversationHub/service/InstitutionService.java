@@ -2,8 +2,12 @@ package com.example.conversationHub.service;
 
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.Institution;
+import com.example.conversationHub.domain.InstitutionMembership;
+import com.example.conversationHub.domain.InstitutionRole;
 import com.example.conversationHub.domain.enums.AccountType;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
+import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.web.dto.InstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionView;
@@ -15,23 +19,31 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Objects;
 
 @Service
 @Transactional
 public class InstitutionService {
 
     private final InstitutionRepository institutionRepository;
+    private final InstitutionMembershipRepository membershipRepository;
     private final AccountService accountService;
+    private final InstitutionRoleService roleService;
+    private final InstitutionAccessService accessService;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
 
     public InstitutionService(InstitutionRepository institutionRepository,
+                              InstitutionMembershipRepository membershipRepository,
                               AccountService accountService,
+                              InstitutionRoleService roleService,
+                              InstitutionAccessService accessService,
                               AuditService auditService,
                               CurrentUserService currentUserService) {
         this.institutionRepository = institutionRepository;
+        this.membershipRepository = membershipRepository;
         this.accountService = accountService;
+        this.roleService = roleService;
+        this.accessService = accessService;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
     }
@@ -72,6 +84,8 @@ public class InstitutionService {
 
         saved.setManager(manager);
         institutionRepository.save(saved);
+        roleService.ensureDefaultRoles(saved, manager);
+        ensureManagerMembership(saved, manager);
         auditService.record(admin, "INSTITUTION_REGISTERED", "INSTITUTION", saved.getId());
         return saved.getId();
     }
@@ -81,7 +95,9 @@ public class InstitutionService {
         AppUser actor = currentUserService.require(username);
         Institution institution = institutionRepository.findById(institutionId)
                 .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
-        requireManagerOrAdmin(actor, institution);
+        if (!accessService.isMainAdmin(actor)) {
+            accessService.require(institutionId, username, InstitutionPermission.INSTITUTION_PROFILE_MANAGE);
+        }
 
         if (request.name() != null) {
             institution.setName(request.name());
@@ -139,10 +155,17 @@ public class InstitutionService {
                 .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
 
         institution.setStatus(status);
-        if (institution.getManager() != null) {
-            institution.getManager().setVerified(status == InstitutionStatus.APPROVED);
+        // Approval enables the manager account. Suspension/rejection must not disable the same
+        // person globally when they also manage another institution; access is blocked by the
+        // institution-status check in InstitutionAccessService instead.
+        if (status == InstitutionStatus.APPROVED && institution.getManager() != null) {
+            institution.getManager().setVerified(true);
         }
         institutionRepository.save(institution);
+        if (status == InstitutionStatus.APPROVED) {
+            roleService.ensureDefaultRoles(institution, institution.getManager());
+            ensureManagerMembership(institution, institution.getManager());
+        }
         auditService.record(admin, action, "INSTITUTION", institution.getId());
     }
 
@@ -166,15 +189,20 @@ public class InstitutionService {
         return user;
     }
 
-    private void requireManagerOrAdmin(AppUser actor, Institution institution) {
-        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
+    private void ensureManagerMembership(Institution institution, AppUser manager) {
+        if (manager == null) {
             return;
         }
-        if (actor.getAccountType() != AccountType.CENTER_MANAGER
-                || institution.getManager() == null
-                || !Objects.equals(institution.getManager().getId(), actor.getId())) {
-            throw new ForbiddenException("Institution manager access is required");
-        }
+        InstitutionRole managerRole = roleService.defaultRole(institution.getId(),
+                InstitutionRole.SYSTEM_MANAGER);
+        InstitutionMembership membership = membershipRepository
+                .findByInstitution_IdAndUser_Id(institution.getId(), manager.getId())
+                .orElseGet(InstitutionMembership::new);
+        membership.setInstitution(institution);
+        membership.setUser(manager);
+        membership.setRole(managerRole);
+        membership.setActive(true);
+        membershipRepository.save(membership);
     }
 
     private InstitutionView toView(Institution institution) {

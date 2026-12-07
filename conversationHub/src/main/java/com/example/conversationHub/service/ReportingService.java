@@ -8,6 +8,7 @@ import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.BookingStatus;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.repository.BookingRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.ProviderRepository;
@@ -22,7 +23,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @Service
 @Transactional(readOnly = true)
@@ -38,15 +38,18 @@ public class ReportingService {
     private final ProviderRepository providerRepository;
     private final BookingRepository bookingRepository;
     private final CurrentUserService currentUserService;
+    private final InstitutionAccessService accessService;
 
     public ReportingService(InstitutionRepository institutionRepository,
                             ProviderRepository providerRepository,
                             BookingRepository bookingRepository,
-                            CurrentUserService currentUserService) {
+                            CurrentUserService currentUserService,
+                            InstitutionAccessService accessService) {
         this.institutionRepository = institutionRepository;
         this.providerRepository = providerRepository;
         this.bookingRepository = bookingRepository;
         this.currentUserService = currentUserService;
+        this.accessService = accessService;
     }
 
     public PlatformStatsView platformStats(String username) {
@@ -148,7 +151,10 @@ public class ReportingService {
     }
 
     public String institutionBookingsCsv(Long institutionId, String username) {
-        return toCsv(institutionBookingRows(institutionId, username));
+        requireInstitutionExporter(institutionId, username);
+        return toCsv(bookingRepository.findByProvider_Institution_Id(institutionId).stream()
+                .map(this::toRow)
+                .toList());
     }
 
     private void requireAdmin(String username) {
@@ -160,19 +166,25 @@ public class ReportingService {
 
     private void requireInstitutionViewer(Long institutionId, String username) {
         AppUser actor = currentUserService.require(username);
+        // Main Admin has read-only platform visibility; it cannot edit institution data.
         if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
             return;
         }
         if (institutionId == null) {
             throw new IllegalArgumentException("Institution id is required");
         }
-        if ((actor.getAccountType() == AccountType.CENTER_MANAGER
-                || actor.getAccountType() == AccountType.APPOINTMENT_OFFICER)
-                && actor.getInstitution() != null
-                && Objects.equals(actor.getInstitution().getId(), institutionId)) {
+        accessService.require(institutionId, username, InstitutionPermission.REPORT_VIEW);
+    }
+
+    private void requireInstitutionExporter(Long institutionId, String username) {
+        AppUser actor = currentUserService.require(username);
+        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
             return;
         }
-        throw new ForbiddenException("You can only view reports for your own institution");
+        if (institutionId == null) {
+            throw new IllegalArgumentException("Institution id is required");
+        }
+        accessService.require(institutionId, username, InstitutionPermission.REPORT_EXPORT);
     }
 
     private BookingReportRow toRow(Booking booking) {

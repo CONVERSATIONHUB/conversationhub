@@ -108,15 +108,19 @@ class SrsBackendWorkflowTest {
         Long institutionId = registerAndApproveInstitution(managerPhone);
         Long officerId = staffService.createStaff(institutionId, managerPhone,
                 new CreateStaffRequest("Officer", officerPhone, null, "Pass12345!",
-                        LanguageCode.EN, AccountType.APPOINTMENT_OFFICER));
+                        LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
 
         mockMvc.perform(get("/api/public/services")).andExpect(status().isOk());
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports"))
                 .andExpect(status().isUnauthorized()); // API entry point challenges the guest
+        // Institution reports are manager-level; an officer's role does not grant REPORT_VIEW.
+        mockMvc.perform(get("/api/institutions/" + institutionId + "/reports")
+                        .header("Authorization", basicAuth(managerPhone, "Pass12345!")))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports")
                         .header("Authorization", basicAuth(officerPhone, "Pass12345!")))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/admin/reports/platform")
                         .header("Authorization", basicAuth(officerPhone, "Pass12345!")))
                 .andExpect(status().isForbidden());
@@ -178,10 +182,12 @@ class SrsBackendWorkflowTest {
         Long institutionId = registerAndApproveInstitution(managerPhone);
         Long officerId = staffService.createStaff(institutionId, managerPhone,
                 new CreateStaffRequest("Officer", officerPhone, null, "Pass12345!",
-                        LanguageCode.EN, AccountType.APPOINTMENT_OFFICER));
+                        LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
 
         Long providerId = createAndVerifyInstitutionalProvider(institutionId, managerPhone, 0, 24);
+        // A receptionist only sees/decides providers explicitly assigned to them.
+        staffService.setAssignedProviders(institutionId, officerId, List.of(providerId), managerPhone);
         Provider provider = providerRepository.findById(providerId).orElseThrow();
         assertThat(provider.isPublished()).isTrue();
 
@@ -226,7 +232,7 @@ class SrsBackendWorkflowTest {
                 .isEqualTo(BookingStatus.WITHDRAWN);
         assertThat(slotRepository.findById(withdrawSlotId).orElseThrow().getBookedCount()).isZero();
 
-        var stats = reportingService.institutionStats(institutionId, officerPhone);
+        var stats = reportingService.institutionStats(institutionId, managerPhone);
         assertThat(stats.approvalCount()).isGreaterThanOrEqualTo(1);
         assertThat(stats.requestCount()).isEqualTo(2);
         assertThat(reportingService.platformStats(ADMIN).bookingCount()).isGreaterThanOrEqualTo(2);

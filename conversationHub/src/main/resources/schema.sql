@@ -21,6 +21,12 @@ create table if not exists slot_recurrence (capacity integer not null, day_of_we
 create table if not exists verification_challenge (attempts integer not null, consumed_at datetime(6), created_at datetime(6) not null, expires_at datetime(6) not null, id bigint not null auto_increment, user_id bigint not null, target_value varchar(150), code_hash varchar(255) not null, challenge_type enum ('CONTACT_CHANGE','REGISTRATION') not null, channel enum ('EMAIL','PHONE') not null, primary key (id)) engine=InnoDB;
 create table if not exists verification_record (created_at datetime(6) not null, decided_at datetime(6), decided_by_user_id bigint, id bigint not null auto_increment, institution_id bigint, provider_id bigint, credential_reference varchar(500), document_reference varchar(500), identity_details varchar(2000), qualifications varchar(2000), decision ENUM('PENDING','APPROVED','REJECTED') not null, primary key (id)) engine=InnoDB;
 
+-- Institution-scoped RBAC: each institution defines its own roles and permissions.
+create table if not exists institution_role (active bit not null, is_protected bit not null, created_at datetime(6) not null, created_by_user_id bigint, id bigint not null auto_increment, institution_id bigint not null, updated_at datetime(6) not null, description varchar(255), name varchar(80) not null, system_key varchar(40), primary key (id), unique (institution_id, name)) engine=InnoDB;
+create table if not exists institution_role_permission (permission_code varchar(60) not null, role_id bigint not null, primary key (role_id, permission_code)) engine=InnoDB;
+create table if not exists institution_membership (active bit not null, created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint not null, role_id bigint not null, updated_at datetime(6) not null, user_id bigint not null, primary key (id), unique (institution_id, user_id)) engine=InnoDB;
+create table if not exists institution_staff_provider (created_at datetime(6) not null, id bigint not null auto_increment, membership_id bigint not null, provider_id bigint not null, primary key (id), unique (membership_id, provider_id)) engine=InnoDB;
+
 SET @sql = (SELECT IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_user' AND COLUMN_NAME = 'active'),
@@ -277,3 +283,11 @@ alter table verification_challenge add constraint FKs4tg5t3umbxev00e4egb6q1m0 fo
 alter table verification_record add constraint FKn76kk0tu2jejx84gjyheyn3io foreign key (decided_by_user_id) references app_user (id);
 alter table verification_record add constraint FK5x8jwqhluf4s5nsqkmi75uvrk foreign key (institution_id) references institution (id);
 alter table verification_record add constraint FK2frsaf79jh7gnke1rwna9ehae foreign key (provider_id) references provider (id);
+alter table institution_role add constraint FKinstitution_role_institution foreign key (institution_id) references institution (id);
+alter table institution_role add constraint FKinstitution_role_created_by foreign key (created_by_user_id) references app_user (id);
+alter table institution_role_permission add constraint FKinstitution_role_permission_role foreign key (role_id) references institution_role (id);
+alter table institution_membership add constraint FKinstitution_membership_institution foreign key (institution_id) references institution (id);
+alter table institution_membership add constraint FKinstitution_membership_user foreign key (user_id) references app_user (id);
+alter table institution_membership add constraint FKinstitution_membership_role foreign key (role_id) references institution_role (id);
+alter table institution_staff_provider add constraint FKinstitution_staff_provider_membership foreign key (membership_id) references institution_membership (id);
+alter table institution_staff_provider add constraint FKinstitution_staff_provider_provider foreign key (provider_id) references provider (id);

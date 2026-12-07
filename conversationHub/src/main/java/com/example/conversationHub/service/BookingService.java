@@ -4,16 +4,19 @@ import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AuditLog;
 import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Booking;
+import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.RescheduleRequest;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.BookingStatus;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.AuditLogRepository;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.BookingRepository;
+import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.RescheduleRequestRepository;
 import com.example.conversationHub.web.dto.BookingView;
@@ -27,8 +30,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Transactional(noRollbackFor = BookingExpiredException.class)
@@ -41,6 +47,8 @@ public class BookingService {
     private final AuditLogRepository auditLogRepository;
     private final NotificationService notificationService;
     private final RescheduleRequestRepository rescheduleRequestRepository;
+    private final InstitutionMembershipRepository membershipRepository;
+    private final InstitutionAccessService accessService;
 
     public BookingService(BookingRepository bookingRepository,
                           AppUserRepository userRepository,
@@ -48,7 +56,9 @@ public class BookingService {
                           AvailabilitySlotRepository slotRepository,
                           AuditLogRepository auditLogRepository,
                           NotificationService notificationService,
-                          RescheduleRequestRepository rescheduleRequestRepository) {
+                          RescheduleRequestRepository rescheduleRequestRepository,
+                          InstitutionMembershipRepository membershipRepository,
+                          InstitutionAccessService accessService) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.providerRepository = providerRepository;
@@ -56,6 +66,8 @@ public class BookingService {
         this.auditLogRepository = auditLogRepository;
         this.notificationService = notificationService;
         this.rescheduleRequestRepository = rescheduleRequestRepository;
+        this.membershipRepository = membershipRepository;
+        this.accessService = accessService;
     }
 
     public Long requestBooking(String username, CreateBookingRequest request) {
@@ -182,8 +194,8 @@ public class BookingService {
         AppUser actor = currentUser(username);
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
-        if (!canDecide(actor, booking.getProvider())) {
-            throw new IllegalArgumentException("Not authorised to cancel this booking");
+        if (!canCancel(actor, booking.getProvider())) {
+            throw new ForbiddenException("Not authorised to cancel this booking");
         }
         ensureNotSelf(actor, booking);
         cancel(booking, actor, request == null ? null : request.reason(), true);
@@ -194,7 +206,7 @@ public class BookingService {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
         if (!canDecide(actor, booking.getProvider())) {
-            throw new IllegalArgumentException("Not authorised to complete this booking");
+            throw new ForbiddenException("Not authorised to complete this booking");
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new IllegalArgumentException("Only confirmed bookings can be completed");
@@ -216,7 +228,7 @@ public class BookingService {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
         if (!canDecide(actor, booking.getProvider())) {
-            throw new IllegalArgumentException("Not authorised to mark this booking");
+            throw new ForbiddenException("Not authorised to mark this booking");
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new IllegalArgumentException("Only confirmed bookings can be marked as no-show");
@@ -365,22 +377,42 @@ public class BookingService {
                 .toList();
     }
 
+    /**
+     * Bookings visible to the caller. Main Admin keeps read-only platform visibility; institution
+     * staff only see bookings for providers their role may access (FR-2.10, FR-7.5).
+     */
     @Transactional(readOnly = true)
     public List<BookingView> institutionBookings(String username) {
         AppUser user = currentUser(username);
-        if (user.getAccountType() == AccountType.MAIN_ADMIN) {
+        if (accessService.isMainAdmin(user)) {
             return bookingRepository.findAll().stream()
                     .map(BookingView::from)
                     .toList();
         }
-        if ((user.getAccountType() != AccountType.APPOINTMENT_OFFICER
-                && user.getAccountType() != AccountType.CENTER_MANAGER)
-                || user.getInstitution() == null) {
-            throw new IllegalArgumentException("Institution staff access is required");
+
+        Map<Long, Booking> visible = new LinkedHashMap<>();
+        boolean hasViewPermission = false;
+        for (InstitutionMembership membership : accessService.activeMemberships(user)) {
+            if (!isUsableMembership(membership)) {
+                continue;
+            }
+            Set<InstitutionPermission> granted = accessService.permissions(membership);
+            if (!granted.contains(InstitutionPermission.BOOKING_VIEW)) {
+                continue;
+            }
+            hasViewPermission = true;
+            Long institutionId = membership.getInstitution().getId();
+            for (Booking booking : bookingRepository.findByProvider_Institution_Id(institutionId)) {
+                if (accessService.canAccessProvider(membership, user, booking.getProvider())) {
+                    visible.putIfAbsent(booking.getId(), booking);
+                }
+            }
         }
-        return bookingRepository.findByProvider_Institution_Id(user.getInstitution().getId()).stream()
-                .map(BookingView::from)
-                .toList();
+
+        if (!hasViewPermission) {
+            throw new ForbiddenException("Appointment view permission is required");
+        }
+        return visible.values().stream().map(BookingView::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -391,8 +423,10 @@ public class BookingService {
         boolean owner = Objects.equals(booking.getSeeker().getId(), user.getId());
         boolean ownProvider = user.getProvider() != null
                 && Objects.equals(user.getProvider().getId(), booking.getProvider().getId());
-        if (!owner && !ownProvider && !canDecide(user, booking.getProvider())) {
-            throw new IllegalArgumentException("Not authorised to view this booking");
+        if (!owner && !ownProvider
+                && !accessService.isMainAdmin(user)
+                && !canView(user, booking.getProvider())) {
+            throw new ForbiddenException("Not authorised to view this booking");
         }
         return BookingView.from(booking);
     }
@@ -472,7 +506,7 @@ public class BookingService {
         // their own booking, even if their role has since been changed.
         ensureNotSelf(actor, booking);
         if (!canDecide(actor, booking.getProvider())) {
-            throw new IllegalArgumentException("Not authorised to decide this booking");
+            throw new ForbiddenException("Not authorised to decide this booking");
         }
         return actor;
     }
@@ -498,35 +532,60 @@ public class BookingService {
         notifyDeciders(provider, booking, "booking.new_request");
     }
 
+    /**
+     * Routes a new request only to people who may actually decide it: the provider for an
+     * independent profile, or institution members holding {@code BOOKING_DECIDE} within the
+     * provider's scope. Main Admin is intentionally not a decider (FR-7.5, FR-2.8).
+     */
     private void notifyDeciders(Provider provider, Booking booking, String messageKey) {
-        if (provider.getInstitution() != null) {
-            userRepository.findByInstitution_Id(provider.getInstitution().getId()).stream()
-                    .filter(user -> user.getAccountType() == AccountType.APPOINTMENT_OFFICER
-                            || user.getAccountType() == AccountType.CENTER_MANAGER)
-                    .forEach(user -> notificationService.notify(user, booking, messageKey));
-        } else if (provider.getUser() != null) {
-            notificationService.notify(provider.getUser(), booking, messageKey);
+        if (provider.getInstitution() == null) {
+            if (provider.getUser() != null) {
+                notificationService.notify(provider.getUser(), booking, messageKey);
+            }
+            return;
         }
-        userRepository.findByAccountType(AccountType.MAIN_ADMIN)
+
+        Long institutionId = provider.getInstitution().getId();
+        membershipRepository.findByInstitution_IdAndActiveTrue(institutionId).stream()
+                .filter(this::isUsableMembership)
+                .filter(membership -> accessService.hasProviderPermission(
+                        institutionId, provider, membership.getUser(),
+                        InstitutionPermission.BOOKING_DECIDE))
+                .map(InstitutionMembership::getUser)
                 .forEach(user -> notificationService.notify(user, booking, messageKey));
     }
 
+    /** Any staff member or provider who may read this provider's bookings. */
+    private boolean canView(AppUser actor, Provider provider) {
+        return canAct(actor, provider, InstitutionPermission.BOOKING_VIEW);
+    }
+
+    /** Approve, reject, complete and no-show are all decision actions. */
     private boolean canDecide(AppUser actor, Provider provider) {
-        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
-            return true;
-        }
-        if (actor.getAccountType() == AccountType.INDEPENDENT_PROVIDER) {
+        return canAct(actor, provider, InstitutionPermission.BOOKING_DECIDE);
+    }
+
+    /** Cancellation is a separate permission because a role may view without cancelling. */
+    private boolean canCancel(AppUser actor, Provider provider) {
+        return canAct(actor, provider, InstitutionPermission.BOOKING_CANCEL);
+    }
+
+    private boolean canAct(AppUser actor, Provider provider, InstitutionPermission permission) {
+        if (provider.getInstitution() == null) {
             return provider.getUser() != null
-                    && Objects.equals(provider.getUser().getId(), actor.getId())
-                    && provider.getInstitution() == null;
+                    && Objects.equals(provider.getUser().getId(), actor.getId());
         }
-        if (actor.getAccountType() == AccountType.APPOINTMENT_OFFICER
-                || actor.getAccountType() == AccountType.CENTER_MANAGER) {
-            return provider.getInstitution() != null
-                    && actor.getInstitution() != null
-                    && Objects.equals(provider.getInstitution().getId(), actor.getInstitution().getId());
-        }
-        return false;
+        Long institutionId = provider.getInstitution().getId();
+        return accessService.hasProviderPermission(institutionId, provider, actor, permission);
+    }
+
+    private boolean isUsableMembership(InstitutionMembership membership) {
+        return membership != null
+                && membership.isActive()
+                && membership.getInstitution() != null
+                && membership.getInstitution().getStatus() == InstitutionStatus.APPROVED
+                && membership.getRole() != null
+                && membership.getRole().isActive();
     }
 
     private void validateSlotForRequest(AvailabilitySlot slot, Provider provider, LocalDateTime now) {

@@ -1,6 +1,5 @@
 package com.example.conversationHub.web.dto;
 
-import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.LanguageCode;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -28,7 +27,10 @@ public record CreateStaffRequest(
         @NotNull(message = "Language is required")
         LanguageCode languageCode,
 
-        @NotNull(message = "Account type is required")
-        AccountType accountType
+        /**
+         * Institution role to assign. When omitted, the institution's default officer role is
+         * used so existing API clients keep working.
+         */
+        Long roleId
 ) {
 }

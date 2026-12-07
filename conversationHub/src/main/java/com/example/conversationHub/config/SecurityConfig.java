@@ -44,22 +44,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("MAIN_ADMIN")
                         .requestMatchers("/dashboard/admin/**").hasRole("MAIN_ADMIN")
-                        // Institution reports are available to assigned officers as well as managers.
-                        .requestMatchers(HttpMethod.GET,
-                                "/api/institutions/*/reports",
-                                "/api/institutions/*/reports/bookings.csv")
-                        .hasAnyRole("CENTER_MANAGER", "APPOINTMENT_OFFICER", "MAIN_ADMIN")
-                        .requestMatchers("/api/institutions/**")
-                        .hasAnyRole("CENTER_MANAGER", "MAIN_ADMIN")
+                        // Institution access is permission-based. The services enforce the role,
+                        // membership and provider scope; URL rules only require authentication.
+                        .requestMatchers("/api/institutions/**").authenticated()
                         .requestMatchers("/book", "/book/**").hasRole("SEEKER")
                         .requestMatchers("/dashboard/bookings/*/approve", "/dashboard/bookings/*/reject",
                                 "/dashboard/bookings/*/complete")
-                        .hasAnyRole("INDEPENDENT_PROVIDER", "INSTITUTIONAL_PROVIDER",
-                                "APPOINTMENT_OFFICER", "CENTER_MANAGER", "MAIN_ADMIN")
+                        .authenticated()
                         .requestMatchers("/dashboard/bookings/*/cancel").authenticated()
-                        .requestMatchers("/dashboard")
-                        .hasAnyRole("SEEKER", "INDEPENDENT_PROVIDER", "INSTITUTIONAL_PROVIDER",
-                                "APPOINTMENT_OFFICER", "CENTER_MANAGER", "MAIN_ADMIN")
+                        .requestMatchers("/dashboard").authenticated()
                         .anyRequest().authenticated()
                 )
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))

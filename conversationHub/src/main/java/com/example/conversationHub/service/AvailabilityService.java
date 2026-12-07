@@ -2,8 +2,10 @@ package com.example.conversationHub.service;
 
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AvailabilitySlot;
+import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.Provider;
-import com.example.conversationHub.domain.enums.AccountType;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
+import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.web.dto.SlotRequest;
@@ -23,15 +25,18 @@ public class AvailabilityService {
     private final AvailabilitySlotRepository slotRepository;
     private final ProviderRepository providerRepository;
     private final CurrentUserService currentUserService;
+    private final InstitutionAccessService accessService;
     private final AuditService auditService;
 
     public AvailabilityService(AvailabilitySlotRepository slotRepository,
                                ProviderRepository providerRepository,
                                CurrentUserService currentUserService,
+                               InstitutionAccessService accessService,
                                AuditService auditService) {
         this.slotRepository = slotRepository;
         this.providerRepository = providerRepository;
         this.currentUserService = currentUserService;
+        this.accessService = accessService;
         this.auditService = auditService;
     }
 
@@ -113,33 +118,43 @@ public class AvailabilityService {
         return slot;
     }
 
-    /** Shared provider-authorisation rule for slots and weekly recurrence rules. */
+    /**
+     * Shared provider-authorisation rule for slots and weekly recurrence rules.
+     *
+     * <p>A provider may always manage their own availability. Institution staff must hold
+     * {@code SCHEDULE_MANAGE_ALL}, or {@code SCHEDULE_MANAGE_ASSIGNED} together with an explicit
+     * provider assignment. Main Admin is not granted schedule authority inside institutions.</p>
+     */
     public Provider requireManagedProvider(AppUser actor, Long providerId) {
         Provider provider = providerRepository.findById(providerId)
                 .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
 
-        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
+        if (provider.getUser() != null && Objects.equals(provider.getUser().getId(), actor.getId())) {
             return provider;
         }
 
-        if (actor.getAccountType() == AccountType.INDEPENDENT_PROVIDER
-                || actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
-            if (provider.getUser() != null && Objects.equals(provider.getUser().getId(), actor.getId())) {
-                return provider;
-            }
+        if (provider.getInstitution() == null) {
             throw new ForbiddenException("You can only manage your own availability");
         }
 
-        if (actor.getAccountType() == AccountType.CENTER_MANAGER
-                || actor.getAccountType() == AccountType.APPOINTMENT_OFFICER) {
-            if (provider.getInstitution() != null && actor.getInstitution() != null
-                    && Objects.equals(provider.getInstitution().getId(), actor.getInstitution().getId())) {
-                return provider;
-            }
+        Long institutionId = provider.getInstitution().getId();
+        InstitutionMembership membership = accessService.findMembership(institutionId, actor.getId());
+        if (membership == null || !membership.isActive()) {
             throw new ForbiddenException("Institution access is required");
         }
+        if (provider.getInstitution().getStatus() != InstitutionStatus.APPROVED) {
+            throw new ForbiddenException("Institution is not approved");
+        }
 
-        throw new ForbiddenException("Not authorised to manage availability");
+        var granted = accessService.permissions(membership);
+        if (granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ALL)) {
+            return provider;
+        }
+        if (granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)
+                && accessService.canAccessProvider(membership, actor, provider)) {
+            return provider;
+        }
+        throw new ForbiddenException("Not authorised to manage this provider's availability");
     }
 
     private SlotResponse toView(AvailabilitySlot slot) {
