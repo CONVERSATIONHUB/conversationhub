@@ -78,23 +78,23 @@ public class PageController {
     @GetMapping("/")
     public String home(Model model) {
         model.addAttribute("homeProviders", catalogService.listVerifiedProviders().stream().limit(6).toList());
-        return "index";
+        return "pages/index";
     }
 
     @GetMapping("/privacy-policy")
     public String privacyPolicy() {
-        return "privacy-policy";
+        return "pages/privacy-policy";
     }
 
     @GetMapping("/terms-of-service")
     public String termsOfService() {
-        return "terms-of-service";
+        return "pages/terms-of-service";
     }
 
     @GetMapping("/services")
     public String services(Model model) {
         model.addAttribute("services", catalogService.listServices());
-        return "services";
+        return "pages/services";
     }
 
     @GetMapping("/providers")
@@ -139,7 +139,7 @@ public class PageController {
         model.addAttribute("location", location == null ? "" : location);
         model.addAttribute("availability", selectedAvailability);
         model.addAttribute("sort", selectedSort);
-        return "providers";
+        return "pages/providers";
     }
 
     @GetMapping("/category/{category}/institutions")
@@ -150,7 +150,7 @@ public class PageController {
             var matches = catalogService.search("", selected, null, "", "", null, null, null, "", "name");
             model.addAttribute("institutions", matches.institutions());
             model.addAttribute("directoryProviders", matches.providers());
-            return "institutions";
+            return "pages/institutions";
         } catch (IllegalArgumentException ex) {
             return "redirect:/services";
         }
@@ -164,7 +164,7 @@ public class PageController {
         }
         model.addAttribute("institution", institution);
         model.addAttribute("institutionProviders", catalogService.listVerifiedProvidersForInstitution(institutionId));
-        return "institution-profile";
+        return "pages/institution-profile";
     }
 
     @GetMapping("/provider/{providerId}")
@@ -183,7 +183,7 @@ public class PageController {
                             provider.hasAvailableSlots()));
             model.addAttribute("providerDirectoryEntry", directoryEntry);
             model.addAttribute("providerHasAvailability", provider.hasAvailableSlots());
-            return "provider-profile";
+            return "pages/provider-profile";
         } catch (Exception ex) {
             return "redirect:/providers";
         }
@@ -202,7 +202,7 @@ public class PageController {
             }
             session.setAttribute("conversationHubAppointmentTarget", "/book/" + providerId);
             model.addAttribute("provider", provider);
-            return "appointment-sign-in";
+            return "pages/appointment-sign-in";
         } catch (Exception ex) {
             return "redirect:/providers";
         }
@@ -300,7 +300,7 @@ public class PageController {
         model.addAttribute("allInstitutions", results.institutionOptions());
         model.addAttribute("results", results);
         model.addAttribute("warning", warning);
-        return "search";
+        return "pages/search";
     }
 
     @GetMapping("/register")
@@ -385,7 +385,7 @@ public class PageController {
         model.addAttribute("providerId", providerId);
         model.addAttribute("slots", catalogService.listAvailableSlots(providerId));
         model.addAttribute("booking", new CreateBookingRequest(providerId, null, "", false, "", ""));
-        return "booking";
+        return "pages/booking";
     }
 
     @PostMapping("/book")
