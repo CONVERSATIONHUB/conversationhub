@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{privacy.title} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section legal-page">
+    <article class="legal-content glass">
+        <h1 th:text="#{privacy.title}">Privacy Policy</h1>
+        <p th:text="#{privacy.content}">ConversationHub respects your privacy. We collect only information necessary to provide accounts, connect users with service providers, and facilitate appointment requests. Information may be shared with relevant providers to process requests or disclosed when legally required. We apply reasonable safeguards to protect user information. Users should avoid submitting unnecessary sensitive information. By using the platform, you acknowledge this policy.</p>
+    </article>
+</section>
+</html>

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{appointment.auth.title} + ' - ' + #{app.name}, ~{::section})}">
+<section class="page-section"><div class="appointment-auth-panel glass">
+    <div class="provider-avatar profile-avatar" aria-hidden="true" th:text="${#strings.substring(provider.name,0,1)}">P</div>
+    <h1 class="mt-5 font-display text-3xl" th:text="#{appointment.auth.title}">Sign in to request an appointment</h1>
+    <p class="mt-3 text-ink/65" th:text="#{appointment.auth.description}">You need an account before sending an appointment request.</p>
+    <p class="mt-2 font-semibold text-ink" th:text="${provider.name}">Provider name</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3"><a class="btn-primary rounded-xl px-5 py-3 font-bold" th:href="@{/login}" th:text="#{nav.login}">Sign In</a>
+        <a class="btn-soft rounded-xl px-5 py-3 font-bold" th:href="@{/register}" th:text="#{appointment.auth.create}">Create Account</a></div>
+</div></section>
+</html>
