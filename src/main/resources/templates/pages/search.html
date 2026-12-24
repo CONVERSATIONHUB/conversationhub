@@ -18,7 +18,12 @@
     </header>
 
     <div class="search-layout">
-        <form class="search-filter-panel" th:action="@{/search}" method="get" data-search-form>
+        <details class="search-filter-details" open>
+            <summary class="search-filter-summary">
+                <span th:text="#{search.filters.toggle}">Filters</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <form class="search-filter-panel" th:action="@{/search}" method="get" data-search-form>
             <input type="hidden" name="q" th:value="${q}">
             <div class="search-filter-heading">
                 <h2 th:text="#{search.filters.title}">Refine results</h2>
@@ -93,7 +98,8 @@
                 </select>
             </div>
             <button type="submit" class="btn-primary w-full rounded-xl px-4 py-3 font-bold" th:text="#{search.updateResults}">Update results</button>
-        </form>
+            </form>
+        </details>
 
         <div class="search-results">
             <div th:if="${results.totalCount == 0}" class="search-empty-state" role="status">

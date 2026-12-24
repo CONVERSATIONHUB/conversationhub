@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{nav.dashboard} + ' - ' + #{app.name}, ~{::#dashboardContent})}">
-<div id="dashboardContent">
+<div id="dashboardContent" class="workspace-main">
+
 <section class="seeker-account-page py-8 lg:py-10" th:if="${me.accountType.name() == 'SEEKER'}" id="seeker-dashboard"
          th:attr="data-withdraw-confirm=#{seeker.appointments.confirmWithdraw},data-cancel-confirm=#{seeker.appointments.confirmCancel}">
     <header class="seeker-welcome glass">
@@ -153,7 +154,7 @@
     <script th:src="@{/js/seeker-dashboard.js}" defer></script>
 </section>
 
-<section class="py-8 lg:py-10" th:unless="${me.accountType.name() == 'SEEKER'}">
+<section class="py-8 lg:py-10" th:unless="${me.accountType.name() == 'SEEKER'}" id="workspace-overview">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between fade-up">
         <div>
             <div class="section-badge" th:text="${me.accountType}">ACCOUNT</div>
@@ -180,7 +181,7 @@
 
     <div class="mt-8 grid gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
-            <div class="glass rounded-[2rem] p-6 sm:p-7 fade-up-delay">
+            <div id="workspace-bookings" class="glass rounded-[2rem] p-6 sm:p-7 fade-up-delay">
                 <div class="flex items-center justify-between gap-4 mb-5">
                     <h2 class="font-display text-2xl" th:text="#{dashboard.bookings}">Bookings</h2>
                     <span class="text-xs font-semibold uppercase tracking-wide text-ink/45" th:text="${me.accountType}">ROLE</span>
@@ -214,22 +215,23 @@
                                         <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                                         <button class="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition" th:text="#{dashboard.cancel}">Cancel</button>
                                     </form>
-                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and b.status.name() == 'PENDING'}"
+                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and me.accountType.name() != 'MAIN_ADMIN' and b.status.name() == 'PENDING'}"
                                           th:action="@{'/dashboard/bookings/' + ${b.id} + '/approve'}" method="post">
                                         <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                                         <button class="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition" th:text="#{dashboard.approve}">Approve</button>
                                     </form>
-                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and b.status.name() == 'PENDING'}"
+                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and me.accountType.name() != 'MAIN_ADMIN' and b.status.name() == 'PENDING'}"
                                           th:action="@{'/dashboard/bookings/' + ${b.id} + '/reject'}" method="post">
                                         <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                                         <button class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition" th:text="#{dashboard.reject}">Reject</button>
                                     </form>
-                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and b.status.name() == 'CONFIRMED'}"
+                                    <form th:if="${me.accountType.name() != 'SEEKER' and me.accountType.name() != 'GUEST' and me.accountType.name() != 'MAIN_ADMIN' and b.status.name() == 'CONFIRMED'}"
                                           th:action="@{'/dashboard/bookings/' + ${b.id} + '/complete'}" method="post">
                                         <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                                         <button class="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition" th:text="#{dashboard.complete}">Complete</button>
                                     </form>
                                 </div>
+                                <span th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="text-xs text-ink/50" th:text="#{dashboard.adminBookingsReadOnly}">Platform administrators have read-only booking access.</span>
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(bookings)}">
@@ -240,7 +242,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'CENTER_MANAGER' or me.accountType.name() == 'APPOINTMENT_OFFICER'}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-institution-providers" th:if="${me.accountType.name() == 'CENTER_MANAGER' or me.accountType.name() == 'APPOINTMENT_OFFICER'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-2">Institution providers</h2>
                 <p class="text-sm text-ink/55 mb-5" th:text="${me.accountType.name() == 'CENTER_MANAGER'} ? 'Providers under your institution. Use institution management APIs/tools for full staff and provider administration.' : 'Providers under your institution for appointment coordination.'">Institution providers.</p>
                 <div class="space-y-3">
@@ -255,7 +257,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-pending-institutions" th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-5" th:text="#{dashboard.pendingInstitutions}">Pending institution approvals</h2>
                 <div class="space-y-3">
                     <div th:each="inst : ${pendingInstitutions}" class="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-cream/70 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -272,7 +274,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-pending-providers" th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-5">Pending independent providers</h2>
                 <div class="space-y-3">
                     <div th:each="p : ${pendingProviders}" class="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-cream/70 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -289,7 +291,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-manage" th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-2">Register & manage</h2>
                 <p class="text-sm text-ink/55 mb-5">Admin can register institutions and providers, and verify/allow pending accounts.</p>
                 <div class="flex flex-wrap gap-3 mb-6">
@@ -310,7 +312,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-audit" th:if="${me.accountType.name() == 'MAIN_ADMIN'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-5">Recent audit logs</h2>
                 <div class="space-y-3 max-h-[24rem] overflow-y-auto pr-1">
                     <div th:each="log : ${auditLogs}" class="rounded-2xl border border-ink/10 bg-cream/70 p-4">
@@ -326,7 +328,7 @@
         </div>
 
         <div class="space-y-6">
-            <div class="glass rounded-[2rem] p-6 fade-up-delay-2">
+            <div id="workspace-notifications" class="glass rounded-[2rem] p-6 fade-up-delay-2">
                 <h2 class="font-display text-2xl mb-5" th:text="#{dashboard.notifications}">Notifications</h2>
                 <div class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
                     <div th:each="n : ${notifications}" class="rounded-2xl border p-4 transition"
@@ -343,7 +345,7 @@
                 </div>
             </div>
 
-            <div class="brand-panel rounded-[2rem] p-6 text-white shadow-soft">
+            <div id="workspace-account" class="brand-panel rounded-[2rem] p-6 text-white shadow-soft">
                 <h2 class="font-display text-2xl" th:text="#{dashboard.account}">Account</h2>
                 <div class="mt-5 space-y-3 text-sm">
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60">Role</span><span class="font-medium text-right" th:text="${me.accountType}">ROLE</span></div>
@@ -354,7 +356,7 @@
                 </div>
             </div>
 
-            <div th:if="${me.accountType.name() == 'INDEPENDENT_PROVIDER' or me.accountType.name() == 'INSTITUTIONAL_PROVIDER'}" class="glass rounded-[2rem] p-6">
+            <div id="workspace-provider-functions" th:if="${me.accountType.name() == 'INDEPENDENT_PROVIDER' or me.accountType.name() == 'INSTITUTIONAL_PROVIDER'}" class="glass rounded-[2rem] p-6">
                 <h2 class="font-display text-xl mb-3">Provider functions</h2>
                 <ul class="space-y-2 text-sm text-ink/70">
                     <li>Review pending booking requests and approve/reject them.</li>

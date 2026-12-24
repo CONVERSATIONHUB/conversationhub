@@ -1,4 +1,4 @@
-git<!DOCTYPE html>
+<!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{app.name}, ~{::section})}">
 <section class="home-page">
     <div class="home-hero" data-hero-carousel role="region" aria-roledescription="carousel"
@@ -220,12 +220,6 @@ git<!DOCTYPE html>
                 });
             });
 
-            function alignToViewport() {
-                const viewportWidth = document.documentElement.clientWidth;
-                carousel.style.width = viewportWidth + 'px';
-                carousel.style.marginLeft = 'calc(50% - ' + (viewportWidth / 2) + 'px)';
-            }
-
             function updateCountdown(millisecondsRemaining) {
                 const remaining = Math.max(0, Math.min(displayDuration, millisecondsRemaining));
                 const seconds = String(Math.ceil(remaining / 1000)) + 's';
@@ -295,8 +289,6 @@ git<!DOCTYPE html>
                 animationFrameId = 0;
             }
 
-            alignToViewport();
-            window.addEventListener('resize', alignToViewport);
             updateCountdown(displayDuration);
             startAnimation();
             window.addEventListener('pagehide', stopAnimation);

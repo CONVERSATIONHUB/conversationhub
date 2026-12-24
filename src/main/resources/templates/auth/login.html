@@ -9,6 +9,7 @@
             </a>
             <h1 class="font-display mt-6 text-4xl text-ink" th:text="#{auth.login.title}">Welcome back</h1>
             <p class="mt-3 text-ink/65" th:text="#{auth.login.subtitle}">Log in to manage bookings, notifications, and appointments.</p>
+            <p class="mt-4 rounded-xl border border-brand/15 bg-brand/[0.04] px-4 py-3 text-sm text-ink/70" th:text="#{auth.login.roleHint}">Your workspace is assigned to your account. Sign in with your registered phone or email to open the workspace permitted for your account.</p>
 
             <div th:if="${param.error}" class="mt-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" th:text="#{auth.login.error}">Invalid credentials.</div>
             <div th:if="${param.logout}" class="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" th:text="#{auth.login.logout}">You have been logged out.</div>
