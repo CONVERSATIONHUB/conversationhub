@@ -7,19 +7,26 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Enforces HTTPS without Spring Security's legacy {@code requiresChannel} API, which is no
- * longer available in Spring Security 7. The filter is disabled by default so local HTTP
- * development works; production deployments should enable it when TLS is terminated at the
- * application or at a trusted reverse proxy.
+ * longer available in Spring Security 7. Forwarded protocol is accepted only from configured
+ * proxy addresses.
  */
 public class HttpsEnforcementFilter extends OncePerRequestFilter {
 
     private final boolean requireHttps;
+    private final Set<String> trustedProxies;
 
-    public HttpsEnforcementFilter(boolean requireHttps) {
+    public HttpsEnforcementFilter(boolean requireHttps, String trustedProxies) {
         this.requireHttps = requireHttps;
+        this.trustedProxies = Arrays.stream(trustedProxies.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -38,7 +45,8 @@ public class HttpsEnforcementFilter extends OncePerRequestFilter {
             return true;
         }
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
-        return forwardedProto != null && forwardedProto.toLowerCase().contains("https");
+        return trustedProxies.contains(request.getRemoteAddr())
+                && "https".equalsIgnoreCase(forwardedProto);
     }
 
     private String httpsUrl(HttpServletRequest request) {

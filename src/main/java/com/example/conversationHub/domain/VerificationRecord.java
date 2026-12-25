@@ -51,6 +51,9 @@ public class VerificationRecord {
     @Column(name = "document_reference", length = 500)
     private String documentReference;
 
+    @Column(name = "decision_reason", length = 1000)
+    private String decisionReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20,
             columnDefinition = "ENUM('PENDING','APPROVED','REJECTED')")

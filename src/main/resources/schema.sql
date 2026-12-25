@@ -5,27 +5,51 @@
 
 create table if not exists app_role (created_at datetime(6) not null, id bigint not null auto_increment, name varchar(60) not null, description varchar(255), primary key (id)) engine=InnoDB;
 create table if not exists app_setting (id bigint not null auto_increment, updated_at datetime(6) not null, setting_key varchar(100) not null, setting_value varchar(255), primary key (id)) engine=InnoDB;
-create table if not exists app_user (active bit not null, consent_given bit not null, verified bit not null, booking_restricted_until datetime(6), consent_at datetime(6), created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint, provider_id bigint, role_id bigint not null, updated_at datetime(6) not null, phone varchar(30) not null, email varchar(150), name varchar(150) not null, password_hash varchar(255) not null, account_type ENUM('GUEST','SEEKER','APPOINTMENT_OFFICER','CENTER_MANAGER','INSTITUTIONAL_PROVIDER','INDEPENDENT_PROVIDER','MAIN_ADMIN') not null, primary key (id)) engine=InnoDB;
-create table if not exists audit_log (entity_id bigint, id bigint not null auto_increment, performed_at datetime(6) not null, user_id bigint, entity_type varchar(80) not null, action varchar(100) not null, details JSON, primary key (id)) engine=InnoDB;
+create table if not exists app_user (active bit not null, must_change_password bit not null default b'0', consent_given bit not null, verified bit not null, booking_restricted_until datetime(6), consent_at datetime(6), created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint, provider_id bigint, role_id bigint not null, updated_at datetime(6) not null, phone varchar(30) not null, email varchar(150), name varchar(150) not null, password_hash varchar(255) not null, account_type ENUM('GUEST','SEEKER','APPOINTMENT_OFFICER','CENTER_MANAGER','INSTITUTIONAL_PROVIDER','INDEPENDENT_PROVIDER','MAIN_ADMIN') not null, primary key (id)) engine=InnoDB;
+create table if not exists audit_log (entity_id bigint, id bigint not null auto_increment, institution_id bigint, performed_at datetime(6) not null, user_id bigint, entity_type varchar(80) not null, action varchar(100) not null, details JSON, primary key (id)) engine=InnoDB;
 create table if not exists availability_slot (blocked bit not null, booked_count integer not null, capacity integer not null, created_at datetime(6) not null, end_time datetime(6) not null, id bigint not null auto_increment, provider_id bigint not null, start_time datetime(6) not null, primary key (id)) engine=InnoDB;
 create table if not exists booking (booking_for_other bit not null, capacity_held bit not null, response_deadline_hours integer not null, cancelled_at datetime(6), decided_at datetime(6), expired_at datetime(6), expires_at datetime(6) not null, id bigint not null auto_increment, provider_id bigint not null, seeker_user_id bigint not null, service_id bigint not null, slot_id bigint not null, submitted_at datetime(6) not null, updated_at datetime(6) not null, withdrawn_at datetime(6), relationship varchar(100), attendee_name varchar(150), cancellation_rule varchar(500) not null, decision_reason varchar(500), message TEXT, status ENUM('PENDING','CONFIRMED','REJECTED','EXPIRED','CANCELLED','WITHDRAWN','COMPLETED','NO_SHOW') not null, primary key (id)) engine=InnoDB;
 create table if not exists deletion_request (id bigint not null auto_increment, requested_at datetime(6) not null, resolved_at datetime(6), resolved_by bigint, user_id bigint not null, reason varchar(500), status enum ('APPROVED','PENDING','REJECTED') not null, primary key (id)) engine=InnoDB;
-create table if not exists institution (created_at datetime(6) not null, id bigint not null auto_increment, manager_user_id bigint, updated_at datetime(6) not null, contact_phone varchar(30), contact_email varchar(150), location varchar(200), name varchar(200) not null, contact_address varchar(255), status ENUM('PENDING','APPROVED','SUSPENDED','REJECTED') not null, type ENUM('GOVERNMENT','EDUCATION','HEALTHCARE','COMPANY','OTHER') not null, primary key (id)) engine=InnoDB;
+create table if not exists institution (created_at datetime(6) not null, id bigint not null auto_increment, manager_user_id bigint, registered_by_user_id bigint, updated_at datetime(6) not null, contact_phone varchar(30), contact_email varchar(150), country varchar(100), region varchar(100), location varchar(200), name varchar(200) not null, contact_address varchar(255), status ENUM('PENDING','APPROVED','ACTIVE','SUSPENDED','REJECTED') not null, type ENUM('GOVERNMENT','EDUCATION','HEALTHCARE','COMPANY','OTHER') not null, primary key (id)) engine=InnoDB;
+create table if not exists institution_service_category (id bigint not null auto_increment, institution_id bigint not null, category ENUM('INSTITUTIONAL','HEALTHCARE','COUNSELLING_COMFORTING','PASTORAL') not null, primary key (id), constraint uk_institution_service_category unique (institution_id, category)) engine=InnoDB;
 create table if not exists language_preference (id bigint not null auto_increment, updated_at datetime(6) not null, user_id bigint not null, language_code ENUM('EN','SW') not null, primary key (id)) engine=InnoDB;
 create table if not exists notification (is_read bit not null, booking_id bigint, created_at datetime(6) not null, id bigint not null auto_increment, user_id bigint not null, message_key varchar(100) not null, language_code ENUM('EN','SW') not null, primary key (id)) engine=InnoDB;
 create table if not exists password_reset_token (attempts integer not null, consumed_at datetime(6), created_at datetime(6) not null, expires_at datetime(6) not null, id bigint not null auto_increment, user_id bigint not null, reference varchar(80) not null, token_hash varchar(255) not null, primary key (id)) engine=InnoDB;
-create table if not exists provider (active bit not null, cancellation_cutoff_hours integer not null, min_lead_time_hours integer not null, no_show_restriction_hours integer not null, pending_reverification bit not null, published bit not null, response_deadline_hours integer not null, created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint, pending_service_id bigint, service_id bigint not null, updated_at datetime(6) not null, user_id bigint, name varchar(150) not null, pending_name varchar(150), location varchar(200), pending_location varchar(200), pending_specialisation varchar(200), specialisation varchar(200), cancellation_rule varchar(500) not null, no_show_rule varchar(500) not null, identity_details varchar(2000), pending_identity_details varchar(2000), pending_qualifications varchar(2000), qualifications varchar(2000), pending_service_mode enum ('BOTH','IN_PERSON','REMOTE'), service_mode ENUM('IN_PERSON','REMOTE','BOTH') not null, verification_status ENUM('UNVERIFIED','PENDING','VERIFIED','REJECTED') not null, primary key (id)) engine=InnoDB;
+create table if not exists provider (active bit not null, cancellation_cutoff_hours integer not null, min_lead_time_hours integer not null, no_show_restriction_hours integer not null, pending_reverification bit not null, published bit not null, response_deadline_hours integer not null, lifecycle_status varchar(20) not null default 'INACTIVE', registration_source varchar(24) not null default 'LEGACY', created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint, pending_service_id bigint, registered_by_user_id bigint, service_id bigint not null, updated_at datetime(6) not null, user_id bigint, name varchar(150) not null, pending_name varchar(150), location varchar(200), pending_location varchar(200), pending_specialisation varchar(200), specialisation varchar(200), cancellation_rule varchar(500) not null, no_show_rule varchar(500) not null, identity_details varchar(2000), pending_identity_details varchar(2000), pending_qualifications varchar(2000), qualifications varchar(2000), pending_service_mode enum ('BOTH','IN_PERSON','REMOTE'), service_mode ENUM('IN_PERSON','REMOTE','BOTH') not null, verification_status ENUM('UNVERIFIED','PENDING','VERIFIED','REJECTED') not null, primary key (id)) engine=InnoDB;
 create table if not exists reschedule_request (capacity_held bit not null, booking_id bigint not null, decided_at datetime(6), id bigint not null auto_increment, new_slot_id bigint not null, requested_at datetime(6) not null, decision_reason varchar(500), reason varchar(500), status ENUM('PENDING','APPROVED','REJECTED') not null, primary key (id)) engine=InnoDB;
 create table if not exists service (active bit not null, duration_minutes integer not null, created_at datetime(6) not null, id bigint not null auto_increment, service_type varchar(100) not null, charge_information varchar(255), category ENUM('INSTITUTIONAL','HEALTHCARE','COUNSELLING_COMFORTING','PASTORAL') not null, primary key (id)) engine=InnoDB;
 create table if not exists slot_recurrence (capacity integer not null, day_of_week integer not null, end_time time(0) not null, start_time time(0) not null, valid_from date not null, valid_until date not null, created_at datetime(6) not null, id bigint not null auto_increment, provider_id bigint not null, primary key (id)) engine=InnoDB;
 create table if not exists verification_challenge (attempts integer not null, consumed_at datetime(6), created_at datetime(6) not null, expires_at datetime(6) not null, id bigint not null auto_increment, user_id bigint not null, target_value varchar(150), code_hash varchar(255) not null, challenge_type enum ('CONTACT_CHANGE','REGISTRATION') not null, channel enum ('EMAIL','PHONE') not null, primary key (id)) engine=InnoDB;
-create table if not exists verification_record (created_at datetime(6) not null, decided_at datetime(6), decided_by_user_id bigint, id bigint not null auto_increment, institution_id bigint, provider_id bigint, credential_reference varchar(500), document_reference varchar(500), identity_details varchar(2000), qualifications varchar(2000), decision ENUM('PENDING','APPROVED','REJECTED') not null, primary key (id)) engine=InnoDB;
+create table if not exists verification_record (created_at datetime(6) not null, decided_at datetime(6), decided_by_user_id bigint, id bigint not null auto_increment, institution_id bigint, provider_id bigint, credential_reference varchar(500), document_reference varchar(500), decision_reason varchar(1000), identity_details varchar(2000), qualifications varchar(2000), decision ENUM('PENDING','APPROVED','REJECTED') not null, primary key (id)) engine=InnoDB;
 
 -- Institution-scoped RBAC: each institution defines its own roles and permissions.
 create table if not exists institution_role (active bit not null, is_protected bit not null, created_at datetime(6) not null, created_by_user_id bigint, id bigint not null auto_increment, institution_id bigint not null, updated_at datetime(6) not null, description varchar(255), name varchar(80) not null, system_key varchar(40), primary key (id), unique (institution_id, name)) engine=InnoDB;
 create table if not exists institution_role_permission (permission_code varchar(60) not null, role_id bigint not null, primary key (role_id, permission_code)) engine=InnoDB;
-create table if not exists institution_membership (active bit not null, created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint not null, role_id bigint not null, updated_at datetime(6) not null, user_id bigint not null, primary key (id), unique (institution_id, user_id)) engine=InnoDB;
+create table if not exists institution_membership (active bit not null, created_at datetime(6) not null, id bigint not null auto_increment, institution_id bigint not null, role_id bigint not null, updated_at datetime(6) not null, user_id bigint not null, primary key (id), unique (user_id)) engine=InnoDB;
 create table if not exists institution_staff_provider (created_at datetime(6) not null, id bigint not null auto_increment, membership_id bigint not null, provider_id bigint not null, primary key (id), unique (membership_id, provider_id)) engine=InnoDB;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_user' AND COLUMN_NAME = 'must_change_password'),
+  'SELECT 1',
+  'ALTER TABLE app_user ADD COLUMN must_change_password BIT(1) NOT NULL DEFAULT b''0'''
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_log' AND COLUMN_NAME = 'institution_id'),
+  'SELECT 1',
+  'ALTER TABLE audit_log ADD COLUMN institution_id BIGINT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'institution_membership'
+           AND INDEX_NAME = 'uk_institution_membership_user_global'),
+  'SELECT 1',
+  'ALTER TABLE institution_membership ADD UNIQUE INDEX uk_institution_membership_user_global (user_id)'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql = (SELECT IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS
@@ -104,6 +128,32 @@ SET @sql = (SELECT IF(
   'ALTER TABLE institution ADD COLUMN contact_address VARCHAR(255) NULL'
 ));
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'institution' AND COLUMN_NAME = 'registered_by_user_id'),
+  'SELECT 1',
+  'ALTER TABLE institution ADD COLUMN registered_by_user_id BIGINT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'institution' AND COLUMN_NAME = 'country'),
+  'SELECT 1',
+  'ALTER TABLE institution ADD COLUMN country VARCHAR(100) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'institution' AND COLUMN_NAME = 'region'),
+  'SELECT 1',
+  'ALTER TABLE institution ADD COLUMN region VARCHAR(100) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+ALTER TABLE institution MODIFY COLUMN status ENUM('PENDING','APPROVED','ACTIVE','SUSPENDED','REJECTED') NOT NULL;
 SET @sql = (SELECT IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'published'),
@@ -218,9 +268,47 @@ SET @sql = (SELECT IF(
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @sql = (SELECT IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'lifecycle_status'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN lifecycle_status VARCHAR(20) NOT NULL DEFAULT ''INACTIVE'''
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'registration_source'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN registration_source VARCHAR(24) NOT NULL DEFAULT ''LEGACY'''
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'registered_by_user_id'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN registered_by_user_id BIGINT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+UPDATE provider
+SET lifecycle_status = CASE
+        WHEN verification_status = 'PENDING' THEN 'PENDING'
+        WHEN verification_status = 'VERIFIED' AND active = b'1' THEN 'ACTIVE'
+        ELSE 'INACTIVE'
+    END
+WHERE registration_source = 'LEGACY' AND lifecycle_status = 'INACTIVE';
+UPDATE provider
+SET registration_source = 'INSTITUTION'
+WHERE institution_id IS NOT NULL AND registration_source = 'LEGACY';
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verification_record' AND COLUMN_NAME = 'identity_details'),
   'SELECT 1',
   'ALTER TABLE verification_record ADD COLUMN identity_details VARCHAR(2000) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verification_record' AND COLUMN_NAME = 'decision_reason'),
+  'SELECT 1',
+  'ALTER TABLE verification_record ADD COLUMN decision_reason VARCHAR(1000) NULL'
 ));
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @sql = (SELECT IF(
@@ -260,6 +348,7 @@ alter table app_user add constraint FKkmgqo1fpdy1lpmrsgilephxsf foreign key (ins
 alter table app_user add constraint FKnj6qpbx6dykrjax2xb3amln3y foreign key (provider_id) references provider (id);
 alter table app_user add constraint FKn1w45cvkd2bdpvu78k056mckg foreign key (role_id) references app_role (id);
 alter table audit_log add constraint FKqsu5o6fffuhrg94lncceiey3n foreign key (user_id) references app_user (id);
+alter table audit_log add constraint FKinstitution_audit_log_institution foreign key (institution_id) references institution (id);
 alter table availability_slot add constraint FK83hg2pcm86yv4wbq7x7ebxqqd foreign key (provider_id) references provider (id);
 alter table booking add constraint FKnijo6hobccis4ybsd6bfvv1tv foreign key (provider_id) references provider (id);
 alter table booking add constraint FKemt1bn1wpw4xexrx92rargulo foreign key (seeker_user_id) references app_user (id);
@@ -268,6 +357,8 @@ alter table booking add constraint FKq2nspb0jdxkp4uyryeos05q4m foreign key (slot
 alter table deletion_request add constraint FKjmibj2o7lyxhr482aoxth2ci8 foreign key (resolved_by) references app_user (id);
 alter table deletion_request add constraint FKh40v4aw3jx30uirg62nca80s6 foreign key (user_id) references app_user (id);
 alter table institution add constraint FKsb09dfoyy0g6lgf3l6h880d2b foreign key (manager_user_id) references app_user (id);
+alter table institution add constraint FKinstitution_registered_by foreign key (registered_by_user_id) references app_user (id);
+alter table institution_service_category add constraint FKinstitution_service_category_institution foreign key (institution_id) references institution (id);
 alter table language_preference add constraint FKgssk2gxpyq3v573p7cyupyqs foreign key (user_id) references app_user (id);
 alter table notification add constraint FK2k589bvvxex5a79rt1bdhnw0r foreign key (booking_id) references booking (id);
 alter table notification add constraint FKcxbqr6g1py0j4m9qeq44h1ju6 foreign key (user_id) references app_user (id);
@@ -291,3 +382,149 @@ alter table institution_membership add constraint FKinstitution_membership_user 
 alter table institution_membership add constraint FKinstitution_membership_role foreign key (role_id) references institution_role (id);
 alter table institution_staff_provider add constraint FKinstitution_staff_provider_membership foreign key (membership_id) references institution_membership (id);
 alter table institution_staff_provider add constraint FKinstitution_staff_provider_provider foreign key (provider_id) references provider (id);
+
+-- Phase 4: Independent Provider Management (profile fields, offerings, blocked dates, evidence metadata).
+-- Safe to run on a fresh or existing MySQL database: columns and tables are added only when missing.
+-- Phase 4: Independent Provider Management schema update for existing MySQL deployments.
+-- Back up the database before applying. Safe to run once; checks column/table existence.
+
+-- 1) Extended provider profile fields (live + pending re-verification snapshot)
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'biography'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN biography TEXT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'certifications'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN certifications VARCHAR(2000) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'experience_years'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN experience_years INT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'languages'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN languages VARCHAR(200) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'public_description'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN public_description VARCHAR(2000) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'timezone'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN timezone VARCHAR(60) NOT NULL DEFAULT ''UTC'''
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'pending_biography'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN pending_biography TEXT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'pending_certifications'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN pending_certifications TEXT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'pending_experience_years'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN pending_experience_years INT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'pending_languages'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN pending_languages VARCHAR(200) NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (SELECT IF(
+  EXISTS(SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'provider' AND COLUMN_NAME = 'pending_public_description'),
+  'SELECT 1',
+  'ALTER TABLE provider ADD COLUMN pending_public_description TEXT NULL'
+));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 2) Provider-owned service offerings and pricing
+CREATE TABLE IF NOT EXISTS provider_service (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  provider_id BIGINT UNSIGNED NOT NULL,
+  service_id BIGINT UNSIGNED NULL,
+  name VARCHAR(150) NOT NULL,
+  description VARCHAR(1000) NULL,
+  category ENUM('INSTITUTIONAL','HEALTHCARE','COUNSELLING_COMFORTING','PASTORAL') NOT NULL,
+  duration_minutes INT NOT NULL DEFAULT 30,
+  price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  currency VARCHAR(10) NOT NULL DEFAULT 'TZS',
+  free_service BIT(1) NOT NULL DEFAULT b'1',
+  active BIT(1) NOT NULL DEFAULT b'1',
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_provider_service_provider (provider_id),
+  CONSTRAINT fk_provider_service_provider FOREIGN KEY (provider_id) REFERENCES provider (id),
+  CONSTRAINT fk_provider_service_base_service FOREIGN KEY (service_id) REFERENCES service (id)
+) ENGINE=InnoDB;
+
+-- 3) Provider unavailable / blocked dates
+CREATE TABLE IF NOT EXISTS provider_blocked_date (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  provider_id BIGINT UNSIGNED NOT NULL,
+  blocked_date DATE NOT NULL,
+  reason VARCHAR(255) NULL,
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_provider_blocked_date (provider_id, blocked_date),
+  CONSTRAINT fk_provider_blocked_date_provider FOREIGN KEY (provider_id) REFERENCES provider (id)
+) ENGINE=InnoDB;
+
+-- 4) Secure verification document metadata (file bytes stored outside webroot)
+CREATE TABLE IF NOT EXISTS provider_verification_document (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  verification_record_id BIGINT UNSIGNED NULL,
+  provider_id BIGINT UNSIGNED NOT NULL,
+  original_filename VARCHAR(255) NOT NULL,
+  storage_key VARCHAR(120) NOT NULL,
+  content_type VARCHAR(100) NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  uploaded_by_user_id BIGINT UNSIGNED NULL,
+  uploaded_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_provider_verification_doc_key (storage_key),
+  KEY idx_provider_verification_doc_provider (provider_id),
+  CONSTRAINT fk_verification_doc_record FOREIGN KEY (verification_record_id) REFERENCES verification_record (id),
+  CONSTRAINT fk_verification_doc_provider FOREIGN KEY (provider_id) REFERENCES provider (id),
+  CONSTRAINT fk_verification_doc_user FOREIGN KEY (uploaded_by_user_id) REFERENCES app_user (id)
+) ENGINE=InnoDB;

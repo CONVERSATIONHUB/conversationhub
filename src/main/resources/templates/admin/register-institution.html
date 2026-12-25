@@ -2,40 +2,124 @@
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page('Register Institution - ' + #{app.name}, ~{::#adminRegInst})}">
 <div id="adminRegInst">
 <section class="py-8 lg:py-10">
-  <div class="glass rounded-[2rem] p-6 sm:p-8 max-w-4xl mx-auto">
+  <div class="glass mx-auto max-w-4xl rounded-[2rem] p-6 sm:p-8">
     <div class="section-badge">MAIN ADMIN</div>
     <h1 class="font-display mt-4 text-3xl text-ink">Register institution</h1>
-    <p class="mt-2 text-sm text-ink/60">Create an institution and its manager account. The institution will be submitted for approval.</p>
-    <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
-    <form th:action="@{/dashboard/admin/institutions/register}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
+    <p class="mt-2 text-sm text-ink/60">Register and activate the institution. After registration, a temporary manager credential is shown to you once so you can share it directly. The manager must set a permanent password on first login.</p>
+    <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></div>
+    <p class="mt-4 text-xs text-ink/55"><span class="font-semibold text-red-600">*</span> Required fields. Fields marked optional may be left blank.</p>
+
+    <form id="institutionRegistrationForm" th:action="@{/dashboard/admin/institutions/register}" method="post" class="mt-6 space-y-7">
       <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-      <div class="sm:col-span-2 font-semibold text-ink">Institution details</div>
-      <label class="block text-sm">Name<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionName" required></label>
-      <label class="block text-sm">Type
-        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionType" required>
-          <option th:each="t : ${institutionTypes}" th:value="${t}" th:text="${t}">TYPE</option>
-        </select>
-      </label>
-      <label class="block text-sm">Location<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionLocation"></label>
-      <label class="block text-sm">Contact phone<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactPhone"></label>
-      <label class="block text-sm">Contact email<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactEmail" type="email"></label>
-      <label class="block text-sm">Contact address<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactAddress"></label>
-      <div class="sm:col-span-2 font-semibold text-ink mt-2">Center manager account</div>
-      <label class="block text-sm">Manager name<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerName" required></label>
-      <label class="block text-sm">Manager phone<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerPhone" required></label>
-      <label class="block text-sm">Manager email<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerEmail" type="email"></label>
-      <label class="block text-sm">Manager password<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerPassword" type="password" minlength="8" required></label>
-      <label class="block text-sm">Language
-        <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="languageCode" required>
-          <option th:each="l : ${languages}" th:value="${l}" th:text="${l}">EN</option>
-        </select>
-      </label>
-      <div class="sm:col-span-2 flex gap-3 mt-2">
-        <button class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Register institution</button>
-        <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>
+
+      <fieldset class="grid gap-4 sm:grid-cols-2">
+        <legend class="mb-3 font-display text-xl text-ink">Institution details</legend>
+        <label for="institutionName" class="block text-sm font-medium text-ink">Institution name <span class="text-red-600">*</span>
+          <input id="institutionName" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionName" maxlength="200" autocomplete="organization" required>
+        </label>
+        <label for="institutionType" class="block text-sm font-medium text-ink">Institution type <span class="text-red-600">*</span>
+          <select id="institutionType" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionType" required>
+            <option value="" disabled selected>Select an institution type</option>
+            <option th:each="type : ${institutionTypes}" th:value="${type.name()}" th:text="${type.displayName}">Government</option>
+          </select>
+        </label>
+
+        <fieldset class="sm:col-span-2" aria-describedby="serviceCategoryError">
+          <legend class="text-sm font-medium text-ink">Service categories <span class="text-red-600">*</span> <span class="font-normal text-ink/55">(select one or more)</span></legend>
+          <div class="mt-2 grid gap-2 sm:grid-cols-2">
+            <label th:each="category : ${serviceCategories}" class="flex min-h-11 items-center gap-3 rounded-xl border border-ink/10 px-3 py-2 text-sm hover:border-brand/40">
+              <input class="service-category-checkbox h-4 w-4 accent-brand" type="checkbox" name="serviceCategories" th:value="${category.name()}">
+              <span th:text="${category.displayName}">Healthcare</span>
+            </label>
+          </div>
+          <p id="serviceCategoryError" class="mt-1 text-xs text-red-600" role="status" aria-live="polite"></p>
+        </fieldset>
+
+        <label for="institutionCountry" class="block text-sm font-medium text-ink">Country <span class="text-red-600">*</span>
+          <input id="institutionCountry" class="mt-1 w-full rounded-xl border border-ink/10 bg-cream/70 px-3 py-2" name="institutionCountry" value="Tanzania" readonly required>
+        </label>
+        <label for="institutionRegion" class="block text-sm font-medium text-ink">Region <span class="text-red-600">*</span>
+          <select id="institutionRegion" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionRegion" autocomplete="address-level1" required data-tz-region>
+            <option value="">Choose a region</option>
+          </select>
+        </label>
+        <label for="institutionDistrict" class="block text-sm font-medium text-ink">District / City <span class="text-red-600">*</span>
+          <select id="institutionDistrict" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionLocation" autocomplete="address-level2" required data-tz-district disabled>
+            <option value="">Choose a region first</option>
+          </select>
+        </label>
+        <label for="institutionAddress" class="block text-sm font-medium text-ink">Physical address <span class="text-red-600">*</span>
+          <input id="institutionAddress" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactAddress" maxlength="255" autocomplete="street-address" required>
+        </label>
+        <label for="institutionContactPhone" class="block text-sm font-medium text-ink">Contact phone <span class="text-red-600">*</span>
+          <input id="institutionContactPhone" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactPhone" type="tel" inputmode="tel" autocomplete="tel" pattern="[0-9+() -]{7,30}" maxlength="30" placeholder="+255..." required>
+          <span class="mt-1 block text-xs text-ink/50">Use 7–30 digits; +, spaces, parentheses and hyphens are accepted.</span>
+        </label>
+        <label for="institutionContactEmail" class="block text-sm font-medium text-ink">Contact email <span class="font-normal text-ink/50">(optional)</span>
+          <input id="institutionContactEmail" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="institutionContactEmail" type="email" maxlength="150" autocomplete="email">
+        </label>
+      </fieldset>
+
+      <fieldset class="grid gap-4 border-t border-ink/10 pt-6 sm:grid-cols-2">
+        <legend class="mb-3 font-display text-xl text-ink">Primary Institution Manager</legend>
+        <label for="managerName" class="block text-sm font-medium text-ink">Manager name <span class="text-red-600">*</span>
+          <input id="managerName" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerName" maxlength="150" autocomplete="name" required>
+        </label>
+        <label for="managerPhone" class="block text-sm font-medium text-ink">Manager phone <span class="text-red-600">*</span>
+          <input id="managerPhone" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerPhone" type="tel" inputmode="tel" autocomplete="tel" pattern="[0-9+() -]{7,30}" maxlength="30" placeholder="+255..." required>
+        </label>
+        <label for="managerEmail" class="block text-sm font-medium text-ink">Manager email <span class="font-normal text-ink/50">(optional)</span>
+          <input id="managerEmail" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="managerEmail" type="email" maxlength="150" autocomplete="email">
+        </label>
+        <label for="managerLanguage" class="block text-sm font-medium text-ink">Preferred language <span class="text-red-600">*</span>
+          <select id="managerLanguage" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="languageCode" required>
+            <option value="" disabled selected>Select a language</option>
+            <option value="EN">English</option>
+            <option value="SW">Swahili</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70">No message is sent. A secure temporary password will be shown to you after registration so you can give it directly to the manager.</p>
+      <div class="flex flex-wrap gap-3">
+        <button id="registerInstitutionButton" class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Register institution</button>
+        <a th:href="@{/dashboard/admin/institutions}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>
       </div>
     </form>
   </div>
 </section>
+<script th:src="@{/js/tanzania-location-select.js}" defer></script>
+<script>
+  (() => {
+    const form = document.getElementById('institutionRegistrationForm');
+    const checkboxes = [...document.querySelectorAll('.service-category-checkbox')];
+    const error = document.getElementById('serviceCategoryError');
+    const submit = document.getElementById('registerInstitutionButton');
+    if (!form || !checkboxes.length || !error || !submit) return;
+    let categoryValidationStarted = false;
+    const validateCategories = () => {
+      const valid = checkboxes.some((checkbox) => checkbox.checked);
+      const message = 'Select at least one service category.';
+      error.textContent = categoryValidationStarted && !valid ? message : '';
+      checkboxes[0].setCustomValidity(categoryValidationStarted && !valid ? message : '');
+      return valid;
+    };
+    checkboxes.forEach((checkbox) => checkbox.addEventListener('change', () => {
+      if (categoryValidationStarted) validateCategories();
+    }));
+    form.addEventListener('submit', (event) => {
+      categoryValidationStarted = true;
+      if (!validateCategories()) {
+        event.preventDefault();
+        checkboxes[0].reportValidity();
+        return;
+      }
+      if (!form.checkValidity()) return;
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      submit.textContent = 'Registering…';
+    });
+  })();
+</script>
 </div>
 </html>

@@ -10,6 +10,7 @@ import com.example.conversationHub.domain.VerificationRecord;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.VerificationDecision;
+import com.example.conversationHub.domain.enums.VerificationChannel;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionStaffProviderRepository;
@@ -22,8 +23,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -36,6 +40,8 @@ import java.util.Set;
 @Transactional
 public class StaffService {
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final AppUserRepository userRepository;
     private final InstitutionMembershipRepository membershipRepository;
     private final InstitutionStaffProviderRepository staffProviderRepository;
@@ -45,6 +51,7 @@ public class StaffService {
     private final InstitutionAccessService accessService;
     private final InstitutionRoleService roleService;
     private final AuditService auditService;
+    private final IdentityNotificationService identityNotificationService;
 
     public StaffService(AppUserRepository userRepository,
                         InstitutionMembershipRepository membershipRepository,
@@ -54,7 +61,8 @@ public class StaffService {
                         AccountService accountService,
                         InstitutionAccessService accessService,
                         InstitutionRoleService roleService,
-                        AuditService auditService) {
+                        AuditService auditService,
+                        IdentityNotificationService identityNotificationService) {
         this.userRepository = userRepository;
         this.membershipRepository = membershipRepository;
         this.staffProviderRepository = staffProviderRepository;
@@ -64,6 +72,7 @@ public class StaffService {
         this.accessService = accessService;
         this.roleService = roleService;
         this.auditService = auditService;
+        this.identityNotificationService = identityNotificationService;
     }
 
     public Long createStaff(Long institutionId, String username, CreateStaffRequest request) {
@@ -79,18 +88,38 @@ public class StaffService {
         if (existing != null && existing.isActive()) {
             throw new IllegalStateException("This account is already a member of the institution");
         }
+        if (staff != null) {
+            if (!staff.isActive()) {
+                throw new IllegalStateException("This account is inactive");
+            }
+            boolean belongsToAnotherInstitution = membershipRepository.findByUser_Id(staff.getId()).stream()
+                    .anyMatch(membership -> !Objects.equals(
+                            membership.getInstitution().getId(), institutionId));
+            if (belongsToAnotherInstitution
+                    || (staff.getInstitution() != null
+                    && !Objects.equals(staff.getInstitution().getId(), institutionId))) {
+                throw new IllegalStateException("A staff account can belong to only one institution");
+            }
+        }
         if (staff == null) {
+            if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
+                throw new NotificationDeliveryUnavailableException();
+            }
+            String temporaryPassword = generateTemporaryPassword();
             staff = accountService.createUser(
                     request.name(),
                     request.phone(),
                     request.email(),
-                    request.password(),
+                    temporaryPassword,
                     AccountType.APPOINTMENT_OFFICER,
                     "APPOINTMENT_OFFICER",
                     request.languageCode(),
                     institution,
                     false
             );
+            staff.setMustChangePassword(true);
+            userRepository.save(staff);
+            identityNotificationService.sendTemporaryPassword(staff.getPhone(), temporaryPassword);
         } else {
             if (staff.getAccountType() == AccountType.MAIN_ADMIN) {
                 throw new IllegalArgumentException("A main administrator cannot be institution staff");
@@ -111,9 +140,12 @@ public class StaffService {
         if (!staff.isVerified()) {
             recordPendingVerification(institution, staff);
         }
-        auditService.record(actor, existing == null ? "STAFF_CREATED" : "STAFF_REACTIVATED",
-                "INSTITUTION_MEMBERSHIP", saved.getId());
-        auditService.record(actor, "ROLE_ASSIGNED", "APP_USER", staff.getId());
+        auditService.recordInstitution(actor, institution,
+                existing == null ? "STAFF_CREATED" : "STAFF_REACTIVATED",
+                "INSTITUTION_MEMBERSHIP", saved.getId(),
+                Map.of("userId", staff.getId(), "roleId", role.getId()));
+        auditService.recordInstitution(actor, institution, "ROLE_ASSIGNED",
+                "APP_USER", staff.getId(), Map.of("roleId", role.getId()));
         return staff.getId();
     }
 
@@ -121,6 +153,18 @@ public class StaffService {
     public List<StaffView> listStaff(Long institutionId, String username) {
         accessService.require(institutionId, username, InstitutionPermission.STAFF_MANAGE);
         return membershipRepository.findByInstitution_IdOrderByUser_NameAsc(institutionId).stream()
+                .map(this::toView)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffView> listManagers(Long institutionId, String username) {
+        accessService.require(institutionId, username, InstitutionPermission.STAFF_MANAGE);
+        return membershipRepository.findByInstitution_IdOrderByUser_NameAsc(institutionId).stream()
+                .filter(InstitutionMembership::isActive)
+                .filter(accessService::isUsableMembership)
+                .filter(membership -> InstitutionRole.SYSTEM_MANAGER.equals(
+                        membership.getRole().getSystemKey()))
                 .map(this::toView)
                 .toList();
     }
@@ -144,8 +188,13 @@ public class StaffService {
         }
         membership.setActive(false);
         membershipRepository.save(membership);
+        List<Long> providerIds = staffProviderRepository.findByMembership_Id(membership.getId()).stream()
+                .map(link -> link.getProvider().getId())
+                .toList();
         staffProviderRepository.deleteByMembership_Id(membership.getId());
-        auditService.record(actor, "STAFF_REMOVED", "INSTITUTION_MEMBERSHIP", membership.getId());
+        auditService.recordInstitution(actor, membership.getInstitution(), "STAFF_REMOVED",
+                "INSTITUTION_MEMBERSHIP", membership.getId(),
+                Map.of("userId", staffUserId, "providerIds", providerIds));
     }
 
     public void verify(Long institutionId, Long staffUserId, String username) {
@@ -166,7 +215,9 @@ public class StaffService {
         InstitutionRole role = roleService.resolveAssignableRole(institutionId, roleId, actor);
         membership.setRole(role);
         membershipRepository.save(membership);
-        auditService.record(actor, "ROLE_ASSIGNED", "APP_USER", membership.getUser().getId());
+        auditService.recordInstitution(actor, membership.getInstitution(), "ROLE_ASSIGNED",
+                "APP_USER", membership.getUser().getId(),
+                Map.of("roleId", role.getId(), "membershipId", membership.getId()));
     }
 
     public void setAssignedProviders(Long institutionId, Long staffUserId,
@@ -195,6 +246,9 @@ public class StaffService {
             providers.add(provider);
         }
 
+        List<Long> previousProviderIds = staffProviderRepository.findByMembership_Id(membership.getId()).stream()
+                .map(link -> link.getProvider().getId())
+                .toList();
         staffProviderRepository.deleteByMembership_Id(membership.getId());
         for (Provider provider : providers) {
             InstitutionStaffProvider link = new InstitutionStaffProvider();
@@ -202,8 +256,10 @@ public class StaffService {
             link.setProvider(provider);
             staffProviderRepository.save(link);
         }
-        auditService.record(actor, "PROVIDER_SCOPE_UPDATED", "INSTITUTION_MEMBERSHIP",
-                membership.getId());
+        auditService.recordInstitution(actor, membership.getInstitution(), "PROVIDER_SCOPE_UPDATED",
+                "INSTITUTION_MEMBERSHIP", membership.getId(),
+                Map.of("previousProviderIds", previousProviderIds,
+                        "providerIds", providers.stream().map(Provider::getId).toList()));
     }
 
     private void decide(Long institutionId, Long staffUserId, String username,
@@ -244,9 +300,14 @@ public class StaffService {
         record.setDecidedAt(LocalDateTime.now());
         verificationRecordRepository.save(record);
 
-        auditService.record(actor, action, "APP_USER", staff.getId());
+        auditService.recordInstitution(actor, membership.getInstitution(), action,
+                "APP_USER", staff.getId(),
+                Map.of("membershipId", membership.getId(), "approved", approved));
         if (approved) {
-            auditService.record(actor, "ROLE_ASSIGNED", "APP_USER", staff.getId());
+            auditService.recordInstitution(actor, membership.getInstitution(), "ROLE_ASSIGNED",
+                    "APP_USER", staff.getId(),
+                    Map.of("membershipId", membership.getId(),
+                            "roleId", membership.getRole().getId()));
         }
     }
 
@@ -273,6 +334,12 @@ public class StaffService {
         record.setCredentialReference(staff.getPhone());
         record.setDecision(VerificationDecision.PENDING);
         verificationRecordRepository.save(record);
+    }
+
+    private String generateTemporaryPassword() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private StaffView toView(InstitutionMembership membership) {

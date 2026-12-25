@@ -16,6 +16,7 @@ public record VerificationDetailView(
         String documentReference,
         VerificationDecision decision,
         String decidedByName,
+        String decisionReason,
         LocalDateTime decidedAt,
         LocalDateTime createdAt
 ) {

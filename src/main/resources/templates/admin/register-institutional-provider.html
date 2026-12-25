@@ -5,7 +5,7 @@
   <div class="glass rounded-[2rem] p-6 sm:p-8 max-w-4xl mx-auto">
     <div class="section-badge">MAIN ADMIN</div>
     <h1 class="font-display mt-4 text-3xl text-ink">Register institutional provider</h1>
-    <p class="mt-2 text-sm text-ink/60">Create a provider account under the selected institution.</p>
+    <p class="mt-2 text-sm text-ink/60">Create a provider account under the selected institution. Give the provider the temporary password you enter here; they must change it at first login after the institution verifies the account.</p>
     <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
     <form th:action="@{'/dashboard/admin/institutions/' + ${institutionId} + '/providers/register'}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
       <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
@@ -20,7 +20,7 @@
       </label>
       <label class="block text-sm">Service
         <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="serviceId" required>
-          <option th:each="s : ${services}" th:value="${s.id}" th:text="${s.name}">Service</option>
+          <option th:each="s : ${services}" th:value="${s.id}" th:text="${s.serviceType + ' · ' + s.category}">Service</option>
         </select>
       </label>
       <label class="block text-sm">Specialisation<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="specialisation"></label>
@@ -31,7 +31,13 @@
       </label>
       <label class="block text-sm">Response deadline (hours)<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="responseDeadlineHours" type="number" min="1" value="24" required></label>
       <label class="block text-sm">Cancellation rule<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="cancellationRule" required></label>
-      <label class="block text-sm">Location<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="location"></label>
+      <fieldset class="sm:col-span-2 grid gap-4 sm:grid-cols-3" data-tz-location>
+        <legend class="text-sm font-semibold text-ink">Provider location</legend>
+        <label class="block text-sm">Country<input class="mt-1 w-full rounded-xl border border-ink/10 bg-cream/70 px-3 py-2" value="Tanzania" readonly></label>
+        <label class="block text-sm">Region <span class="text-red-600">*</span><select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" data-tz-region required><option value="">Choose a region</option></select></label>
+        <label class="block text-sm">District / City <span class="text-red-600">*</span><select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" data-tz-district required disabled><option value="">Choose a region first</option></select></label>
+        <input type="hidden" name="location" data-tz-location-value>
+      </fieldset>
       <label class="block text-sm">Document reference<input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="documentReference"></label>
       <label class="block text-sm sm:col-span-2">Identity details<textarea class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="identityDetails" rows="2"></textarea></label>
       <label class="block text-sm sm:col-span-2">Qualifications<textarea class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="qualifications" rows="2"></textarea></label>
@@ -42,5 +48,6 @@
     </form>
   </div>
 </section>
+<script th:src="@{/js/tanzania-location-select.js}" defer></script>
 </div>
 </html>

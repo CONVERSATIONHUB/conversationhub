@@ -1,0 +1,72 @@
+﻿<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Admin Overview - ' + #{app.name}, ~{::#adminDashboard})}">
+<div id="adminDashboard">
+    <section class="py-8 lg:py-10">
+        <div class="mx-auto max-w-7xl space-y-6">
+            <header class="glass rounded-[2rem] p-6 sm:p-8">
+                <div class="section-badge">MAIN ADMIN</div>
+                <h1 class="font-display mt-4 text-3xl text-ink">Platform overview</h1>
+                <p class="mt-2 text-sm text-ink/60">Registration and aggregate platform status. Appointment-level details are not available here.</p>
+            </header>
+
+            <div th:if="${success}" th:text="${success}" class="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"></div>
+            <div th:if="${error}" th:text="${error}" class="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"></div>
+
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <article class="glass rounded-2xl p-6">
+                    <p class="text-sm text-ink/55">Institutions</p>
+                    <p class="mt-2 font-display text-3xl" th:text="${platformStats.institutionCount}">0</p>
+                    <p class="mt-1 text-xs text-ink/50" th:text="${platformStats.institutionsByStatus['ACTIVE']} + ' active'">0 active</p>
+                </article>
+                <article class="glass rounded-2xl p-6">
+                    <p class="text-sm text-ink/55">Providers</p>
+                    <p class="mt-2 font-display text-3xl" th:text="${platformStats.providerCount}">0</p>
+                    <p class="mt-1 text-xs text-ink/50" th:text="${platformStats.providersByStatus['PENDING']} + ' pending verification'">0 pending verification</p>
+                    <p class="mt-1 text-xs text-ink/50" th:text="${platformStats.providersRegisteredByCurrentAdmin} + ' independently registered by you'">0 registered by you</p>
+                </article>
+                <article class="glass rounded-2xl p-6">
+                    <p class="text-sm text-ink/55">Appointments (aggregate)</p>
+                    <p class="mt-2 font-display text-3xl" th:text="${platformStats.bookingCount}">0</p>
+                    <p class="mt-1 text-xs text-ink/50">No appointment-level data is shown.</p>
+                </article>
+            </div>
+
+            <div class="grid gap-6 xl:grid-cols-2">
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="font-display text-2xl">Institution registration</h2>
+                        <a th:href="@{/dashboard/admin/institutions}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Manage all</a>
+                    </div>
+                    <p class="mt-5 text-sm text-ink/60">Registration activates the institution and creates its Primary Institution Manager membership.</p>
+                    <a th:href="@{/dashboard/admin/institutions/new}" class="btn-primary mt-5 inline-flex rounded-xl px-4 py-2 text-sm font-semibold">Register institution</a>
+                </section>
+
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="font-display text-2xl">Provider registration</h2>
+                        <a th:href="@{/dashboard/admin/providers}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Manage all</a>
+                    </div>
+                    <p class="mt-5 text-sm text-ink/60" th:text="${providerStats.byVerificationStatus['PENDING']} + ' independent providers pending verification. Individual profiles and supporting evidence are private.'">Provider verification is pending.</p>
+                    <p class="mt-2 text-xs text-ink/50">A privacy-preserving verification authority has not been configured, so Main Administration cannot approve individual providers.</p>
+                    <a th:href="@{/dashboard/admin/providers/independent/new}" class="btn-soft mt-5 inline-flex rounded-xl px-4 py-2 text-sm font-semibold">Register independent provider</a>
+                </section>
+            </div>
+
+            <section class="glass rounded-[2rem] p-6 sm:p-7">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="font-display text-2xl">Recent governance activity</h2>
+                    <a th:href="@{/dashboard/admin/reports}" class="text-sm font-semibold text-brand">View reports</a>
+                </div>
+                <div class="mt-4 divide-y divide-ink/10">
+                    <div th:each="log : ${auditLogs}" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <span class="text-sm font-medium" th:text="${log.action}">ACTION</span>
+                        <span class="text-xs text-ink/50" th:text="${log.performedAt != null ? #temporals.format(log.performedAt, 'dd MMM yyyy, HH:mm') : ''}">Date</span>
+                    </div>
+                    <p th:if="${#lists.isEmpty(auditLogs)}" class="py-4 text-sm text-ink/50">No governance events recorded.</p>
+                </div>
+            </section>
+        </div>
+    </section>
+</div>
+</html>

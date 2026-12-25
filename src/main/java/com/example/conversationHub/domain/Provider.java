@@ -1,6 +1,8 @@
 package com.example.conversationHub.domain;
 
 import com.example.conversationHub.domain.enums.ServiceMode;
+import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
+import com.example.conversationHub.domain.enums.ProviderRegistrationSource;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -77,6 +79,24 @@ public class Provider {
     @Column(length = 2000)
     private String qualifications;
 
+    @Column(columnDefinition = "TEXT")
+    private String biography;
+
+    @Column(length = 2000)
+    private String certifications;
+
+    @Column(name = "experience_years")
+    private Integer experienceYears;
+
+    @Column(length = 200)
+    private String languages;
+
+    @Column(name = "public_description", length = 2000)
+    private String publicDescription;
+
+    @Column(nullable = false, length = 60)
+    private String timezone = "UTC";
+
     @Column(name = "response_deadline_hours", nullable = false)
     private Integer responseDeadlineHours = 48;
 
@@ -98,6 +118,18 @@ public class Provider {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lifecycle_status", nullable = false, length = 20)
+    private ProviderLifecycleStatus lifecycleStatus = ProviderLifecycleStatus.INACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "registration_source", nullable = false, length = 24)
+    private ProviderRegistrationSource registrationSource = ProviderRegistrationSource.LEGACY;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "registered_by_user_id")
+    private AppUser registeredBy;
+
     /*
      * FR-4.7: changes to verified fields are held here until re-verification succeeds.
      * The live fields above continue to represent the published snapshot in the meantime.
@@ -116,6 +148,21 @@ public class Provider {
 
     @Column(name = "pending_qualifications", length = 2000)
     private String pendingQualifications;
+
+    @Column(name = "pending_biography", columnDefinition = "TEXT")
+    private String pendingBiography;
+
+    @Column(name = "pending_certifications", columnDefinition = "TEXT")
+    private String pendingCertifications;
+
+    @Column(name = "pending_experience_years")
+    private Integer pendingExperienceYears;
+
+    @Column(name = "pending_languages", length = 200)
+    private String pendingLanguages;
+
+    @Column(name = "pending_public_description", columnDefinition = "TEXT")
+    private String pendingPublicDescription;
 
     @Column(name = "pending_location", length = 200)
     private String pendingLocation;

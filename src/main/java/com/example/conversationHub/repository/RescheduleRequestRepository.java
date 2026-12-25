@@ -1,6 +1,7 @@
 package com.example.conversationHub.repository;
 
 import com.example.conversationHub.domain.RescheduleRequest;
+import com.example.conversationHub.domain.RescheduleRequest.RescheduleStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -19,6 +20,9 @@ public interface RescheduleRequestRepository extends JpaRepository<RescheduleReq
     List<RescheduleRequest> findByBookingIdOrderByRequestedAtDesc(Long bookingId);
 
     List<RescheduleRequest> findByBooking_Seeker_IdOrderByRequestedAtDesc(Long seekerId);
+
+    List<RescheduleRequest> findTop200ByBooking_Provider_IdInAndStatusOrderByRequestedAtAsc(
+            List<Long> providerIds, RescheduleStatus status);
 
     boolean existsByBookingIdAndStatus(Long bookingId, RescheduleRequest.RescheduleStatus status);
 }

@@ -21,8 +21,7 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * One-time verification code challenge. The generated code is returned to the caller in the
- * API response because release 1 has no SMS/email transport; only a hash is stored here.
+ * One-time verification code challenge. Only a hash is stored; delivery is handled separately.
  */
 @Entity
 @Table(name = "verification_challenge")

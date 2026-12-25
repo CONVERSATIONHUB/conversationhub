@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta th:if="${_csrf != null}" name="_csrf" th:content="${_csrf.token}">
+    <meta th:if="${_csrf != null}" name="_csrf_header" th:content="${_csrf.headerName}">
     <title th:text="${title} ?: #{app.name}">Conversation Hub</title>
     <script>document.documentElement.classList.add('js');</script>
     <script>
@@ -117,7 +119,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 12h3a4 4 0 0 0 4-4V7m0 10v-1a4 4 0 0 1 4-4"/></svg>
                     <span th:text="#{nav.howItWorks}">How It Works</span>
                 </a>
-                <a th:href="@{/#services}" class="nav-item services-link" data-nav-route="/" data-nav-hash="services">
+                <a th:if="${ui == null or !ui.mainAdmin}" th:href="@{/#services}" class="nav-item services-link" data-nav-route="/" data-nav-hash="services">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 2 9 5-9 5-9-5 9-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>
                     <span th:text="#{nav.services}">Services</span>
                 </a>
@@ -125,7 +127,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2A19.79 19.79 0 0 1 11.19 18a19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.91-8.67A2 2 0 0 1 3.26 1.1h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L7.24 9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7a2 2 0 0 1 1.58 1.94z"/></svg>
                     <span th:text="#{nav.contacts}">Contacts</span>
                 </a>
-                <a th:href="@{/providers}" class="nav-item" data-nav-route="/providers">
+                <a th:if="${ui == null or !ui.mainAdmin}" th:href="@{/providers}" class="nav-item" data-nav-route="/providers">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                     <span th:text="#{nav.findProviders}">Providers</span>
                 </a>
@@ -199,13 +201,14 @@
                 <span>ConversationHub</span>
             </a>
             <div class="app-sidebar-role" th:attr="aria-label=#{workspace.role.label}">
-                <span sec:authorize="hasRole('GUEST')" th:text="#{workspace.role.guest}">Guest</span>
-                <span sec:authorize="hasRole('SEEKER')" th:text="#{workspace.role.seeker}">Seeker</span>
-                <span sec:authorize="hasRole('APPOINTMENT_OFFICER')" th:text="#{workspace.role.appointmentOfficer}">Appointment officer</span>
-                <span sec:authorize="hasRole('CENTER_MANAGER')" th:text="#{workspace.role.centerManager}">Center manager</span>
-                <span sec:authorize="hasRole('INSTITUTIONAL_PROVIDER')" th:text="#{workspace.role.institutionalProvider}">Institutional provider</span>
-                <span sec:authorize="hasRole('INDEPENDENT_PROVIDER')" th:text="#{workspace.role.independentProvider}">Independent provider</span>
-                <span sec:authorize="hasRole('MAIN_ADMIN')" th:text="#{workspace.role.mainAdmin}">Main administrator</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel != null}" th:text="${ui.institutionRoleLabel}">Institution role</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'GUEST'}" th:text="#{workspace.role.guest}">Guest</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'SEEKER'}" th:text="#{workspace.role.seeker}">Seeker</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'APPOINTMENT_OFFICER'}" th:text="#{workspace.role.appointmentOfficer}">Appointment officer</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'CENTER_MANAGER'}" th:text="#{workspace.role.centerManager}">Center manager</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'INSTITUTIONAL_PROVIDER'}" th:text="#{workspace.role.institutionalProvider}">Institutional provider</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'INDEPENDENT_PROVIDER'}" th:text="#{workspace.role.independentProvider}">Independent provider</span>
+                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'MAIN_ADMIN'}" th:text="#{workspace.role.mainAdmin}">Main administrator</span>
             </div>
             <button id="workspaceMenuClose" type="button" class="app-sidebar-close" th:attr="aria-label=#{nav.closeMenu},title=#{nav.closeMenu}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m18 6-12 12M6 6l12 12"/></svg>
@@ -216,28 +219,28 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{nav.home}">Home</span>
             </a>
-            <a sec:authorize="hasRole('SEEKER')" class="app-sidebar-nav-link" th:href="@{/dashboard#seeker-dashboard}" data-nav-route="/dashboard" data-nav-hash="seeker-dashboard" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
+            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/dashboard#seeker-dashboard}" data-nav-route="/dashboard" data-nav-hash="seeker-dashboard" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{workspace.nav.overview}">Overview</span>
             </a>
-            <a sec:authorize="isAuthenticated() and !hasRole('GUEST') and !hasRole('SEEKER')" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-overview}" data-nav-route="/dashboard" data-nav-hash="workspace-overview" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
+            <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-overview}" data-nav-route="/dashboard" data-nav-hash="workspace-overview" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{workspace.nav.overview}">Overview</span>
             </a>
-            <a class="app-sidebar-nav-link" th:href="@{/search}" data-nav-route="/search" th:attr="aria-label=#{workspace.nav.search},title=#{workspace.nav.search}">
+            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/search}" data-nav-route="/search" th:attr="aria-label=#{workspace.nav.search},title=#{workspace.nav.search}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{workspace.nav.search}">Search services</span>
             </a>
-            <a class="app-sidebar-nav-link" th:href="@{/providers}" data-nav-route="/providers" th:attr="aria-label=#{nav.findProviders},title=#{nav.findProviders}">
+            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/providers}" data-nav-route="/providers" th:attr="aria-label=#{nav.findProviders},title=#{nav.findProviders}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{nav.findProviders}">Providers</span>
             </a>
-            <a class="app-sidebar-nav-link" th:href="@{/#services}" data-nav-route="/" data-nav-hash="services" th:attr="aria-label=#{nav.services},title=#{nav.services}">
+            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/#services}" data-nav-route="/" data-nav-hash="services" th:attr="aria-label=#{nav.services},title=#{nav.services}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 2 9 5-9 5-9-5 9-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{nav.services}">Services</span>
             </a>
 
-            <th:block sec:authorize="hasRole('SEEKER')">
+            <th:block th:if="${ui != null and ui.seeker}">
                 <a class="app-sidebar-nav-link" th:href="@{/dashboard#my-appointments}" data-nav-route="/dashboard" data-nav-hash="my-appointments" th:attr="aria-label=#{seeker.nav.appointments},title=#{seeker.nav.appointments}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
                     <span class="app-sidebar-link-label" th:text="#{seeker.nav.appointments}">My appointments</span>
@@ -256,56 +259,52 @@
                 </a>
             </th:block>
 
-            <th:block sec:authorize="hasRole('APPOINTMENT_OFFICER') or hasRole('CENTER_MANAGER')">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-bookings}" data-nav-route="/dashboard" data-nav-hash="workspace-bookings" th:attr="aria-label=#{dashboard.bookings},title=#{dashboard.bookings}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.bookings}">Bookings</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-institution-providers}" data-nav-route="/dashboard" data-nav-hash="workspace-institution-providers" th:attr="aria-label=#{workspace.nav.institutionProviders},title=#{workspace.nav.institutionProviders}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.institutionProviders}">Institution providers</span>
-                </a>
-            </th:block>
+            <a th:if="${ui != null and !ui.seeker and ui.bookings}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-bookings}" data-nav-route="/dashboard" data-nav-hash="workspace-bookings" th:attr="aria-label=#{dashboard.bookings},title=#{dashboard.bookings}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
+                <span class="app-sidebar-link-label" th:text="#{dashboard.bookings}">Bookings</span>
+            </a>
 
-            <th:block sec:authorize="hasRole('INSTITUTIONAL_PROVIDER') or hasRole('INDEPENDENT_PROVIDER')">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-bookings}" data-nav-route="/dashboard" data-nav-hash="workspace-bookings" th:attr="aria-label=#{dashboard.bookings},title=#{dashboard.bookings}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.bookings}">Bookings</span>
-                </a>
-            </th:block>
+            <a th:if="${ui != null and ui.institutionProviders}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-institution-providers}" data-nav-route="/dashboard" data-nav-hash="workspace-institution-providers" th:attr="aria-label=#{workspace.nav.institutionProviders},title=#{workspace.nav.institutionProviders}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
+                <span class="app-sidebar-link-label" th:text="#{workspace.nav.institutionProviders}">Institution providers</span>
+            </a>
 
-            <th:block sec:authorize="hasRole('MAIN_ADMIN')">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-bookings}" data-nav-route="/dashboard" data-nav-hash="workspace-bookings" th:attr="aria-label=#{dashboard.bookings},title=#{dashboard.bookings}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.bookings}">Bookings</span>
+            <a th:if="${ui != null and ui.ownProvider and ui.accountType == 'INDEPENDENT_PROVIDER'}"
+               class="app-sidebar-nav-link" th:href="@{/dashboard/provider}" data-nav-route="/dashboard/provider">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a6 6 0 0 1 12 0v2m3-9h6m-3-3v6"/></svg>
+                <span class="app-sidebar-link-label">Provider workspace</span>
+            </a>
+
+            <a th:if="${ui != null and ui.institutionStaff and (ui.hasPermission('INSTITUTION_PROFILE_MANAGE') or ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('ROLE_MANAGE') or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY') or ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED') or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('AUDIT_VIEW'))}"
+               class="app-sidebar-nav-link" th:href="@{/dashboard/institution}" data-nav-route="/dashboard/institution">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/><path stroke-linecap="round" d="M9 10h.01M15 10h.01"/></svg>
+                <span class="app-sidebar-link-label">Institution operations</span>
+            </a>
+
+            <th:block th:if="${ui != null and ui.mainAdmin}">
+                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin}" data-nav-route="/dashboard/admin">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
+                    <span class="app-sidebar-link-label">Overview</span>
                 </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-pending-institutions}" data-nav-route="/dashboard" data-nav-hash="workspace-pending-institutions" th:attr="aria-label=#{dashboard.pendingInstitutions},title=#{dashboard.pendingInstitutions}">
+                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/institutions}" data-nav-route="/dashboard/admin/institutions">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.pendingInstitutions}">Pending institutions</span>
+                    <span class="app-sidebar-link-label">Institutions</span>
                 </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-pending-providers}" data-nav-route="/dashboard" data-nav-hash="workspace-pending-providers" th:attr="aria-label=#{workspace.nav.pendingProviders},title=#{workspace.nav.pendingProviders}">
+                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/providers}" data-nav-route="/dashboard/admin/providers">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a6 6 0 0 1 12 0v2m3-9v6m-3-3h6"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.pendingProviders}">Pending providers</span>
+                    <span class="app-sidebar-link-label">Providers</span>
                 </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-manage}" data-nav-route="/dashboard" data-nav-hash="workspace-manage" th:attr="aria-label=#{workspace.nav.manage},title=#{workspace.nav.manage}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m9-9H3"/><circle cx="12" cy="12" r="9"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.manage}">Register and manage</span>
+                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/users}" data-nav-route="/dashboard/admin/users">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 21v-2a7 7 0 0 1 14 0v2m3-12a4 4 0 0 1 0 8m3 4v-2a6 6 0 0 0-3-5.2"/></svg>
+                    <span class="app-sidebar-link-label">Users</span>
                 </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/institutions/new}" data-nav-route="/dashboard/admin/institutions/new" th:attr="aria-label=#{workspace.nav.newInstitution},title=#{workspace.nav.newInstitution}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.newInstitution}">Register institution</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/providers/independent/new}" data-nav-route="/dashboard/admin/providers/independent/new" th:attr="aria-label=#{workspace.nav.newProvider},title=#{workspace.nav.newProvider}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a6 6 0 0 1 12 0v2m3-9v6m-3-3h6"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.newProvider}">Register independent provider</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-audit}" data-nav-route="/dashboard" data-nav-hash="workspace-audit" th:attr="aria-label=#{workspace.nav.audit},title=#{workspace.nav.audit}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 10h16M4 15h10M4 20h10"/><circle cx="18" cy="18" r="3"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{workspace.nav.audit}">Audit log</span>
+                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/reports}" data-nav-route="/dashboard/admin/reports">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20V10m8 10V4m8 16v-7"/></svg>
+                    <span class="app-sidebar-link-label">Reports</span>
                 </a>
             </th:block>
 
-            <th:block sec:authorize="hasRole('APPOINTMENT_OFFICER') or hasRole('CENTER_MANAGER') or hasRole('INSTITUTIONAL_PROVIDER') or hasRole('INDEPENDENT_PROVIDER') or hasRole('MAIN_ADMIN')">
+            <th:block th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}">
                 <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-notifications}" data-nav-route="/dashboard" data-nav-hash="workspace-notifications" th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
                     <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>

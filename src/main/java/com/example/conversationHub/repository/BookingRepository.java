@@ -2,6 +2,7 @@ package com.example.conversationHub.repository;
 
 import com.example.conversationHub.domain.Booking;
 import com.example.conversationHub.domain.enums.BookingStatus;
+import com.example.conversationHub.domain.enums.ServiceCategory;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -13,6 +14,19 @@ import java.util.List;
 import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+
+    interface CategoryStatusCount {
+        ServiceCategory getCategory();
+        BookingStatus getStatus();
+        long getCount();
+    }
+
+    @Query("""
+            select s.category as category, b.status as status, count(b) as count
+            from Booking b join b.service s
+            group by s.category, b.status
+            """)
+    List<CategoryStatusCount> countByServiceCategoryAndStatus();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")

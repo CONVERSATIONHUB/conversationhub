@@ -8,6 +8,8 @@ public record InstitutionView(
         String name,
         InstitutionType type,
         String location,
+        String country,
+        String region,
         InstitutionStatus status,
         String managerName,
         String contactPhone,

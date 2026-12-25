@@ -1,0 +1,537 @@
+package com.example.conversationHub;
+
+import com.example.conversationHub.domain.ServiceEntity;
+import com.example.conversationHub.domain.enums.AccountType;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
+import com.example.conversationHub.domain.enums.InstitutionType;
+import com.example.conversationHub.domain.enums.LanguageCode;
+import com.example.conversationHub.domain.enums.ServiceCategory;
+import com.example.conversationHub.domain.enums.ServiceMode;
+import com.example.conversationHub.repository.AppUserRepository;
+import com.example.conversationHub.repository.ServiceRepository;
+import com.example.conversationHub.service.AvailabilityService;
+import com.example.conversationHub.service.AccountService;
+import com.example.conversationHub.service.BookingService;
+import com.example.conversationHub.service.IdentityService;
+import com.example.conversationHub.service.InstitutionRoleService;
+import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.ProviderManagementService;
+import com.example.conversationHub.service.SeekerRegistrationService;
+import com.example.conversationHub.service.StaffService;
+import com.example.conversationHub.web.dto.AuthRegistrationResponse;
+import com.example.conversationHub.web.dto.CreateBookingRequest;
+import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
+import com.example.conversationHub.web.dto.CreateStaffRequest;
+import com.example.conversationHub.web.dto.InstitutionRequest;
+import com.example.conversationHub.web.dto.InstitutionRoleRequest;
+import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
+import com.example.conversationHub.web.dto.RegisterSeekerRequest;
+import com.example.conversationHub.web.dto.SlotRequest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+
+/**
+ * Rendering coverage for backend-driven frontend role visibility: every user only sees
+ * navigation links, dashboard sections and booking actions permitted by their backend role.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(TestIdentityConfiguration.class)
+@Transactional
+class DashboardRoleVisibilityTest {
+
+    private static final String ADMIN = "+255700000000";
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private InstitutionService institutionService;
+    @Autowired private InstitutionRoleService roleService;
+    @Autowired private StaffService staffService;
+    @Autowired private ProviderManagementService providerManagementService;
+    @Autowired private AvailabilityService availabilityService;
+    @Autowired private BookingService bookingService;
+    @Autowired private SeekerRegistrationService seekerRegistrationService;
+    @Autowired private IdentityService identityService;
+    @Autowired private TestIdentityConfiguration.RecordingIdentityNotificationService notifications;
+    @Autowired private ServiceRepository serviceRepository;
+    @Autowired private AppUserRepository userRepository;
+    @Autowired private AccountService accountService;
+    @Autowired private PasswordEncoder passwordEncoder;
+
+    @Test
+    void mainAdminUsesDedicatedPlatformDashboardWithoutOperationalBookings() throws Exception {
+        String html = mockMvc.perform(get("/dashboard/admin")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(html, "Platform overview", "aggregate platform status", "registered by you",
+                "/dashboard/admin/institutions", "/dashboard/admin/providers",
+                "/dashboard/admin/users", "/dashboard/admin/reports");
+        assertThatDoesNotContain(html, "workspace-bookings", "workspace-institution-providers",
+                "seekerPhone", "attendeeName", "Search services", "Find Providers",
+                "My Appointments", "data-nav-route=\"/providers\"");
+
+        mockMvc.perform(get("/dashboard").with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/dashboard/admin"));
+    }
+
+    @Test
+    void institutionManagerGetsPermissionAwareOperationsScreen() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+
+        String html = mockMvc.perform(get("/dashboard/institution")
+                                .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+
+        assertThatContains(html,
+                        "Institution operations",
+                        "institutionProfileForm",
+                        "institutionStaffTitle",
+                        "institutionRolesTitle",
+                        "createProviderForm",
+                        "providerList",
+                        "Provider schedules",
+                        "Institution appointments",
+                        "Pending reschedule requests",
+                        "Institution reports",
+                        "Institution audit log",
+                        "institution-management.js",
+                        "data-nav-route=\"/dashboard/institution\"");
+
+        mockMvc.perform(get("/api/institutions/{institutionId}/audit-logs", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.success").value(true));
+
+        mockMvc.perform(get("/api/institutions/{institutionId}/roles/assignable", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void staffManagerWithoutRoleManageGetsOnlyAssignableRolesAndScopedUi() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long staffManagerRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Staff Coordinator", null,
+                        Set.of(InstitutionPermission.STAFF_MANAGE,
+                                InstitutionPermission.BOOKING_VIEW)));
+        Long allowedRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Desk Viewer", null,
+                        Set.of(InstitutionPermission.BOOKING_VIEW)));
+        roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Finance Auditor", null,
+                        Set.of(InstitutionPermission.REPORT_VIEW)));
+
+        String coordinatorPhone = phone();
+        Long coordinatorId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Coordinator", coordinatorPhone, null,
+                        LanguageCode.EN, staffManagerRoleId));
+        staffService.verify(institutionId, coordinatorId, managerPhone);
+        accountService.completeRequiredPasswordChange(coordinatorPhone, "StrongPass123!");
+
+        String html = mockMvc.perform(get("/dashboard/institution")
+                        .with(user(coordinatorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(html, "institutionStaffTitle", "newStaffRole", "data-can-manage-staff=\"true\"");
+        assertThatDoesNotContain(html, "institutionProfileForm", "institutionRolesTitle", "createProviderForm");
+
+        mockMvc.perform(get("/api/institutions/{institutionId}/roles", institutionId)
+                        .with(user(coordinatorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isForbidden());
+
+        String assignable = mockMvc.perform(get("/api/institutions/{institutionId}/roles/assignable", institutionId)
+                        .with(user(coordinatorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(assignable).contains("Desk Viewer", String.valueOf(allowedRoleId))
+                .doesNotContain("Institution Manager", "Finance Auditor");
+    }
+
+    @Test
+    void profileOnlyRoleCanOpenInstitutionOperationsForProfileEditingOnly() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long profileRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Profile Editor", null,
+                        Set.of(InstitutionPermission.INSTITUTION_PROFILE_MANAGE)));
+        String editorPhone = phone();
+        Long editorId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Editor", editorPhone, null,
+                        LanguageCode.EN, profileRoleId));
+        staffService.verify(institutionId, editorId, managerPhone);
+        accountService.completeRequiredPasswordChange(editorPhone, "StrongPass123!");
+
+        String html = mockMvc.perform(get("/dashboard/institution")
+                        .with(user(editorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(html, "institutionProfileForm", "data-nav-route=\"/dashboard/institution\"");
+        assertThatDoesNotContain(html, "institutionStaffTitle", "institutionRolesTitle",
+                "createProviderForm", "scheduleTitle", "appointmentsTitle");
+    }
+
+    @Test
+    void staffMustChangeGeneratedTemporaryPasswordBeforeUsingDashboard() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        String staffPhone = phone();
+        Long staffId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("New Staff", staffPhone, null, LanguageCode.EN, null));
+        staffService.verify(institutionId, staffId, managerPhone);
+
+        var staff = userRepository.findByPhone(staffPhone).orElseThrow();
+        String temporaryPassword = notifications.temporaryPassword(staffPhone);
+        assertThat(staff.isMustChangePassword()).isTrue();
+        assertThat(staff.getPasswordHash()).isNotEqualTo(temporaryPassword);
+        assertThat(passwordEncoder.matches(temporaryPassword, staff.getPasswordHash())).isTrue();
+
+        mockMvc.perform(get("/dashboard")
+                        .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/account/change-password"));
+
+        mockMvc.perform(post("/account/change-password")
+                        .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name()))
+                        .with(csrf())
+                        .param("newPassword", "ChangedPass123!")
+                        .param("confirmPassword", "ChangedPass123!"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/dashboard"));
+        assertThat(userRepository.findByPhone(staffPhone).orElseThrow().isMustChangePassword()).isFalse();
+        mockMvc.perform(get("/dashboard")
+                        .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void seekerSeesOnlySeekerWorkspace() throws Exception {
+        String seekerPhone = registerVerifiedSeeker();
+
+        String html = dashboard(seekerPhone);
+
+        assertThatContains(html,
+                "id=\"seeker-dashboard\"",
+                "data-nav-hash=\"my-appointments\"",
+                "data-nav-hash=\"account-settings\"");
+        assertThatDoesNotContain(html,
+                "id=\"workspace-overview\"",
+                "id=\"workspace-bookings\"",
+                "id=\"workspace-institution-providers\"",
+                "id=\"workspace-pending-institutions\"",
+                "id=\"workspace-audit\"",
+                "id=\"workspace-manage\"",
+                "data-nav-hash=\"workspace-audit\"");
+    }
+
+    @Test
+    void databaseAccountContextWinsOverAStaleSessionAuthority() throws Exception {
+        var account = userRepository.findByPhone(ADMIN).orElseThrow();
+        account.setAccountType(AccountType.SEEKER);
+        userRepository.saveAndFlush(account);
+
+        mockMvc.perform(get("/dashboard").with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/dashboard").with(user(ADMIN).roles(
+                        AccountType.MAIN_ADMIN.name(), AccountType.SEEKER.name())))
+                .andExpect(status().isUnauthorized());
+
+        String html = mockMvc.perform(get("/dashboard").with(user(ADMIN).roles(AccountType.SEEKER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(html, "id=\"seeker-dashboard\"", "Welcome", "Test Administrator", "Seeker");
+        assertThatDoesNotContain(html, "id=\"workspace-pending-institutions\"",
+                "data-nav-route=\"/dashboard/admin\"", "MAIN ADMIN</div>");
+    }
+
+    @Test
+    void unauthenticatedApiRequestsReturnUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void guestsCanReachLoginAndRegistrationPagesAndForms() throws Exception {
+        String home = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(home, "href=\"/login\"", "href=\"/register\"");
+
+        String login = mockMvc.perform(get("/login"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(login, "action=\"/login\"", "name=\"username\"", "name=\"password\"");
+
+        String registration = mockMvc.perform(get("/register"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThatContains(registration, "Create your Seeker Account", "action=\"/register/seeker\"",
+                "name=\"password\"", "id=\"confirmPassword\"", "name=\"email\"",
+                "data-password-toggle=\"seekerPassword\"", "data-password-toggle=\"confirmPassword\"",
+                "data-eye-icon", "data-eye-off-icon",
+                "Terms of Service", "Privacy Policy", "Trusted appointments. Human support.");
+        assertThatDoesNotContain(registration, "registrationProgress", "20%", "Register an institution",
+                "Apply as independent provider", "href=\"/register/provider\"", "INSTITUTIONS",
+                "INDEPENDENT SERVICE PROVIDERS", "institutionRegistrationInfo", "providerRegistrationInfo");
+
+        mockMvc.perform(get("/register/provider")).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/register"));
+        mockMvc.perform(post("/api/auth/register/provider/independent").with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publicRegistrationAlwaysCreatesOnlyASeekerEvenIfPrivilegedTypeIsSubmitted() throws Exception {
+        String phone = phone();
+        mockMvc.perform(post("/api/auth/register/seeker").with(csrf())
+                        .contentType("application/json")
+                        .content("{\"name\":\"Public User\",\"phone\":\"" + phone
+                                + "\",\"email\":\"\",\"password\":\"SafePassword123\","
+                                + "\"languageCode\":\"EN\",\"consentGiven\":true,"
+                                + "\"accountType\":\"MAIN_ADMIN\",\"role\":\"MAIN_ADMIN\"}"))
+                .andExpect(status().isCreated());
+
+        assertThat(userRepository.findByPhone(phone).orElseThrow().getAccountType())
+                .isEqualTo(AccountType.SEEKER);
+    }
+
+    @Test
+    void viewOnlyRoleSeesAssignedScopeWithoutDecisionActions() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerOne = createAndVerifyProvider(institutionId, managerPhone, "Alpha");
+        Long providerTwo = createAndVerifyProvider(institutionId, managerPhone, "Beta");
+        Long bookingOne = createBooking(providerOne, managerPhone);
+        Long bookingTwo = createBooking(providerTwo, managerPhone);
+
+        Long viewerRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Appointment Viewer", null,
+                        Set.of(InstitutionPermission.BOOKING_VIEW,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String viewerPhone = phone();
+        Long viewerId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Viewer", viewerPhone, null,
+                        LanguageCode.EN, viewerRoleId));
+        staffService.verify(institutionId, viewerId, managerPhone);
+        staffService.setAssignedProviders(institutionId, viewerId, List.of(providerOne), managerPhone);
+
+        String html = dashboard(viewerPhone);
+
+        assertThatContains(html,
+                "id=\"workspace-bookings\"",
+                "id=\"workspace-institution-providers\"",
+                "data-nav-hash=\"workspace-institution-providers\"",
+                "Permissions granted by your role",
+                "Appointments: view",
+                "Appointment Viewer",
+                "Alpha Provider");
+        assertThatDoesNotContain(html,
+                "Beta Provider",
+                "id=\"workspace-pending-institutions\"",
+                "id=\"workspace-audit\"",
+                "Appointments: decisions",
+                "/dashboard/bookings/" + bookingOne + "/approve",
+                "/dashboard/bookings/" + bookingOne + "/reject",
+                "/dashboard/bookings/" + bookingTwo + "/approve");
+    }
+
+    @Test
+    void defaultOfficerSeesDecisionsOnlyForAssignedProvider() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerOne = createAndVerifyProvider(institutionId, managerPhone, "Alpha");
+        Long providerTwo = createAndVerifyProvider(institutionId, managerPhone, "Beta");
+        Long bookingOne = createBooking(providerOne, managerPhone);
+        Long bookingTwo = createBooking(providerTwo, managerPhone);
+
+        String officerPhone = phone();
+        Long officerId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Receptionist", officerPhone, null,
+                        LanguageCode.EN, null));
+        staffService.verify(institutionId, officerId, managerPhone);
+        staffService.setAssignedProviders(institutionId, officerId, List.of(providerOne), managerPhone);
+
+        String html = dashboard(officerPhone);
+
+        assertThatContains(html,
+                "id=\"workspace-bookings\"",
+                "id=\"workspace-institution-providers\"",
+                "data-nav-hash=\"workspace-institution-providers\"",
+                "Alpha Provider",
+                "/dashboard/bookings/" + bookingOne + "/approve",
+                "/dashboard/bookings/" + bookingOne + "/reject");
+        assertThatDoesNotContain(html,
+                "Beta Provider",
+                "/dashboard/bookings/" + bookingTwo + "/approve",
+                "id=\"workspace-pending-institutions\"",
+                "id=\"workspace-audit\"");
+    }
+
+    @Test
+    void managerSeesInstitutionOversightWithoutPlatformAdminSections() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        createAndVerifyProvider(institutionId, managerPhone, "Alpha");
+
+        String html = dashboard(managerPhone);
+
+        assertThatContains(html,
+                "id=\"workspace-bookings\"",
+                "id=\"workspace-institution-providers\"",
+                "Institution functions",
+                "Administer institution staff and roles.",
+                "Appointments: decisions",
+                "Reports: view");
+        assertThatDoesNotContain(html,
+                "id=\"workspace-pending-institutions\"",
+                "id=\"workspace-pending-providers\"",
+                "id=\"workspace-manage\"",
+                "id=\"workspace-audit\"");
+    }
+
+    @Test
+    void institutionalProviderWithNoDecisionPermissionHidesDecisionCapabilities() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerId = createAndVerifyProvider(institutionId, managerPhone, "Alpha");
+        Long bookingId = createBooking(providerId, managerPhone);
+
+        Long nonDecidingRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Provider Assistant", null,
+                        Set.of(InstitutionPermission.BOOKING_CANCEL)));
+        Long providerUserId = providerManagementService
+                .listInstitutionProviders(institutionId, managerPhone).get(0).userId();
+        staffService.changeRole(institutionId, providerUserId, nonDecidingRoleId, managerPhone);
+        String providerPhone = userRepository.findById(providerUserId).orElseThrow().getPhone();
+
+        String html = dashboard(providerPhone);
+
+        assertThatContains(html,
+                "id=\"workspace-bookings\"",
+                "id=\"workspace-provider-functions\"",
+                "Your assigned role does not grant appointment decision permissions.",
+                "Alpha Provider");
+        assertThatDoesNotContain(html,
+                "Review pending booking requests and approve/reject them.",
+                "/dashboard/bookings/" + bookingId + "/approve",
+                "id=\"workspace-institution-providers\"",
+                "id=\"workspace-audit\"");
+    }
+
+    private String dashboard(String phone) throws Exception {
+        var accountUser = userRepository.findByPhone(phone).orElseThrow();
+        if (accountUser.isMustChangePassword()) {
+            accountService.completeRequiredPasswordChange(
+                    phone, notifications.temporaryPassword(phone));
+        }
+        AccountType accountType = accountUser.getAccountType();
+        String html = mockMvc.perform(get("/dashboard").with(user(phone).roles(accountType.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return html;
+    }
+
+    private void assertThatContains(String html, String... fragments) {
+        for (String fragment : fragments) {
+            assertThat(html)
+                    .as("Expected rendered dashboard to contain: %s", fragment)
+                    .contains(fragment);
+        }
+    }
+
+    private void assertThatDoesNotContain(String html, String... fragments) {
+        for (String fragment : fragments) {
+            assertThat(html)
+                    .as("Expected rendered dashboard not to contain: %s", fragment)
+                    .doesNotContain(fragment);
+        }
+    }
+
+    private Long registerAndApprove(String managerPhone) {
+        Long id = institutionService.registerInstitution(
+                new RegisterInstitutionRequest(institutionRequest(), "Manager", managerPhone,
+                        email(), LanguageCode.EN), ADMIN);
+        return id;
+    }
+
+    private InstitutionRequest institutionRequest() {
+        return new InstitutionRequest("Visibility Institution", InstitutionType.GOVERNMENT,
+                "Ilala", "Tanzania", "Dar es Salaam", phone(), email(), "Sample address",
+                Set.of(ServiceCategory.INSTITUTIONAL));
+    }
+
+    private Long createAndVerifyProvider(Long institutionId, String managerPhone, String label) {
+        ServiceEntity service = serviceRepository
+                .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
+                .orElseThrow();
+        Long providerId = providerManagementService.createInstitutionalProvider(institutionId,
+                managerPhone, new CreateInstitutionalProviderRequest(label + " Provider", phone(), email(),
+                        "Pass12345!", LanguageCode.EN, service.getId(), "Leadership",
+                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
+                        "National ID", "-degree", "ref-1", 0, 24,
+                        "No-show rule", 24));
+        providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
+        return providerId;
+    }
+
+    private Long createBooking(Long providerId, String managerPhone) {
+        Long slotId = availabilityService.createSlot(providerId, managerPhone,
+                slot(LocalDateTime.now().plusDays(1)));
+        String seekerPhone = registerVerifiedSeeker();
+        return bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerId, slotId, null, false, null, null));
+    }
+
+    private String registerVerifiedSeeker() {
+        String phone = phone();
+        AuthRegistrationResponse registration = seekerRegistrationService.registerWithVerification(
+                new RegisterSeekerRequest("Seeker", phone, email(), "Pass12345!",
+                        LanguageCode.EN, true));
+        identityService.verifyChallenge(registration.challengeId(),
+                notifications.verificationCode(registration.challengeId()));
+        return phone;
+    }
+
+    private SlotRequest slot(LocalDateTime start) {
+        return new SlotRequest(start, start.plusMinutes(30), 1, false);
+    }
+
+    private static String phone() {
+        return "+2557" + String.format("%07d", 2000000 + SEQUENCE.incrementAndGet());
+    }
+
+    private static String email() {
+        return "visibility" + SEQUENCE.incrementAndGet() + "@example.test";
+    }
+}

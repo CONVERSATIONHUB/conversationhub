@@ -15,6 +15,7 @@ import com.example.conversationHub.web.exception.ForbiddenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -30,6 +31,17 @@ import java.util.Set;
 @Service
 @Transactional(readOnly = true)
 public class InstitutionAccessService {
+
+    /**
+     * Permissions that allow an institution member to list their institution's providers.
+     * Shared by the provider listing service and the frontend visibility policy.
+     */
+    public static final Set<InstitutionPermission> PROVIDER_LIST_PERMISSIONS = EnumSet.of(
+            InstitutionPermission.PROVIDER_MANAGE,
+            InstitutionPermission.PROVIDER_VERIFY,
+            InstitutionPermission.SCHEDULE_MANAGE_ALL,
+            InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED,
+            InstitutionPermission.REPORT_VIEW);
 
     private final InstitutionRepository institutionRepository;
     private final InstitutionMembershipRepository membershipRepository;
@@ -74,9 +86,15 @@ public class InstitutionAccessService {
 
     public InstitutionMembership requireMembership(Long institutionId, String username) {
         AppUser user = requireUser(username);
+        if (isMainAdmin(user)) {
+            throw new ForbiddenException("Main administrators cannot use institution operations");
+        }
         Institution institution = requireInstitution(institutionId);
-        if (institution.getStatus() != InstitutionStatus.APPROVED) {
+        if (!institution.getStatus().isOperational()) {
             throw new ForbiddenException("Institution is not approved");
+        }
+        if (!user.isActive() || !user.isVerified()) {
+            throw new ForbiddenException("The account is not active and verified");
         }
         InstitutionMembership membership = findMembership(institutionId, user.getId());
         if (membership == null || !membership.isActive()) {
@@ -107,11 +125,12 @@ public class InstitutionAccessService {
     }
 
     public boolean hasPermission(Long institutionId, AppUser user, InstitutionPermission permission) {
-        if (user == null) {
+        if (user == null || isMainAdmin(user)) {
             return false;
         }
         Institution institution = institutionRepository.findById(institutionId).orElse(null);
-        if (institution == null || institution.getStatus() != InstitutionStatus.APPROVED) {
+        if (institution == null || !institution.getStatus().isOperational()
+                || !user.isActive() || !user.isVerified()) {
             return false;
         }
         InstitutionMembership membership = findMembership(institutionId, user.getId());
@@ -121,12 +140,16 @@ public class InstitutionAccessService {
     }
 
     public Set<InstitutionPermission> permissionsOf(Long institutionId, AppUser user) {
+        if (isMainAdmin(user)) {
+            return Set.of();
+        }
         InstitutionMembership membership = findMembership(institutionId, user.getId());
-        return membership == null ? Set.of() : permissions(membership);
+        return isUsableMembership(membership) ? permissions(membership) : Set.of();
     }
 
     public Set<InstitutionPermission> permissions(InstitutionMembership membership) {
         if (membership == null || membership.getRole() == null
+                || !membership.isActive() || !membership.getRole().isActive()
                 || membership.getRole().getPermissions() == null) {
             return Set.of();
         }
@@ -134,7 +157,7 @@ public class InstitutionAccessService {
     }
 
     public boolean isOwnerManager(Long institutionId, AppUser user) {
-        if (institutionId == null || user == null) {
+        if (institutionId == null || user == null || isMainAdmin(user)) {
             return false;
         }
         Institution institution = institutionRepository.findById(institutionId).orElse(null);
@@ -159,13 +182,35 @@ public class InstitutionAccessService {
         return membershipRepository.findByUser_IdAndActiveTrue(user.getId());
     }
 
+    /** Active memberships in approved institutions with an active role: the effective backend role. */
+    public List<InstitutionMembership> usableMemberships(AppUser user) {
+        if (user == null) {
+            return List.of();
+        }
+        return activeMemberships(user).stream()
+                .filter(this::isUsableMembership)
+                .toList();
+    }
+
+    public boolean isUsableMembership(InstitutionMembership membership) {
+        return membership != null
+                && membership.isActive()
+                && membership.getInstitution() != null
+                && membership.getInstitution().getStatus().isOperational()
+                && membership.getUser() != null
+                && membership.getUser().isActive()
+                && membership.getUser().isVerified()
+                && membership.getRole() != null
+                && membership.getRole().isActive();
+    }
+
     /**
      * Provider access is scoped by the member's schedule scope. A member may always access their
      * own provider profile; otherwise {@code SCHEDULE_MANAGE_ALL} covers the institution and
      * {@code SCHEDULE_MANAGE_ASSIGNED} covers explicitly assigned providers only.
      */
     public boolean canAccessProvider(InstitutionMembership membership, AppUser actor, Provider provider) {
-        if (membership == null || !membership.isActive() || provider == null) {
+        if (membership == null || !membership.isActive() || provider == null || isMainAdmin(actor)) {
             return false;
         }
         if (provider.getUser() != null && actor != null
@@ -183,12 +228,13 @@ public class InstitutionAccessService {
 
     public boolean hasProviderPermission(Long institutionId, Provider provider, AppUser actor,
                                          InstitutionPermission permission) {
-        if (provider == null || provider.getInstitution() == null
+        if (isMainAdmin(actor) || actor == null || !actor.isActive() || !actor.isVerified()
+                || provider == null || provider.getInstitution() == null
                 || !Objects.equals(provider.getInstitution().getId(), institutionId)) {
             return false;
         }
         Institution institution = provider.getInstitution();
-        if (institution.getStatus() != InstitutionStatus.APPROVED) {
+        if (!institution.getStatus().isOperational()) {
             return false;
         }
         InstitutionMembership membership = findMembership(institutionId, actor.getId());

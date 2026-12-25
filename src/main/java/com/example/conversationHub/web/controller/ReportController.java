@@ -29,7 +29,7 @@ public class ReportController {
 
     @GetMapping(value = "/api/admin/reports/bookings.csv", produces = CSV_CONTENT_TYPE)
     public ResponseEntity<String> platformCsv(Authentication authentication) {
-        return csv(reportingService.platformBookingsCsv(authentication.getName()));
+        return csv(reportingService.platformAggregateCsv(authentication.getName()));
     }
 
     @GetMapping({"/api/institutions/{id}/reports", "/api/reports/institutions/{id}"})

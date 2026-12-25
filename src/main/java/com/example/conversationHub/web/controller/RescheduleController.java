@@ -40,6 +40,12 @@ public class RescheduleController {
                 bookingService.myReschedules(authentication.getName()));
     }
 
+    @GetMapping("/reschedules/pending")
+    public ApiResponse pendingReschedules(Authentication authentication) {
+        return ApiResponse.ok("Pending reschedule requests retrieved",
+                bookingService.pendingReschedules(authentication.getName()));
+    }
+
     @PostMapping("/reschedules/{rescheduleId}/approve")
     public ApiResponse approve(@PathVariable Long rescheduleId,
                                Authentication authentication,

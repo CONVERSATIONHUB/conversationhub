@@ -49,6 +49,9 @@ public class AppUser {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
     @Column(name = "consent_given", nullable = false)
     private boolean consentGiven;
 

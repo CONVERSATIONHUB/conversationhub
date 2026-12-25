@@ -59,7 +59,9 @@ The project includes:
 ### Institutions, providers, and RBAC
 - Institution registration and status management.
 - Independent and institutional provider registration/verification flows.
-- Institution memberships and institution-defined roles/permissions.
+- One-institution staff membership, institution-defined roles, permission deactivation, and audited Primary Manager transfer.
+- Staff temporary-password delivery and forced password change before using the workspace.
+- Institution-level dashboard visibility and provider-scoped schedule/appointment operations.
 - Provider-scope controls (all providers vs assigned providers).
 - Main Admin has platform oversight/approval powers but not institution operational permissions.
 
@@ -203,9 +205,9 @@ Default configuration is in `src/main/resources/application.properties`.
 
 ```properties
 spring.application.name=conversationHub
-spring.datasource.url=jdbc:mysql://localhost:3306/conversation_hub
-spring.datasource.username=...
-spring.datasource.password=...
+spring.datasource.url=${DATABASE_URL:jdbc:mysql://localhost:3306/conversation_hub}
+spring.datasource.username=${DB_USERNAME:}
+spring.datasource.password=${DB_PASSWORD:}
 spring.jpa.hibernate.ddl-auto=validate
 
 spring.messages.basename=messages
@@ -213,20 +215,23 @@ spring.messages.encoding=UTF-8
 
 booking.expiry.scan-ms=60000
 
-# Optional admin bootstrap (disabled by default)
-app.admin.bootstrap.enabled=false
-app.admin.name=
-app.admin.phone=
-app.admin.email=
-app.admin.password=
+# Optional admin bootstrap: APP_ADMIN_BOOTSTRAP_ENABLED, APP_ADMIN_NAME,
+# APP_ADMIN_PHONE, APP_ADMIN_EMAIL, APP_ADMIN_PASSWORD
 ```
 
 ### Important notes
 - The app expects a MySQL database named `conversation_hub` by default.
 - `spring.jpa.hibernate.ddl-auto=validate` means schema must match entities.
 - `schema.sql` is an idempotent schema/migration script (creates missing tables/columns and adjusts definitions where needed).
-- `app.security.require-https` (used by `HttpsEnforcementFilter`) should be enabled in production behind TLS.
-- Do not commit real credentials. Use local environment-specific configuration for passwords/secrets.
+- Apply the updated `schema.sql` to existing MySQL installations before deploying Admin lifecycle changes; it adds provider attribution/lifecycle metadata and provider decision reasons with legacy-safe defaults.
+- For existing installations, apply `src/main/resources/db/migration/V1__institution_operations_security.sql` once after backing up the database. First run the duplicate-membership query at the top of that migration; resolve any results deliberately before the global unique index is added. The migration never deletes memberships.
+- For existing installations, apply `src/main/resources/db/migration/V2__independent_provider_phase4.sql`, then `src/main/resources/db/migration/V3__promote_admin_user_to_main_admin.sql`. V3 promotes only `admin@conversationhub.local` when its current name, account type, and assigned role match the expected `Admin User`/`SEEKER` state; inspect its preflight and postflight query results when applying it. It does not change any other account.
+- For existing installations, apply `src/main/resources/db/migration/V4__direct_institution_registration.sql` after V3. It adds active institution state, registering administrator attribution, and institution service categories without changing existing institution statuses or historical audit rows.
+- For existing installations, apply `src/main/resources/db/migration/V5__institution_registration_location.sql` after V4. It adds nullable country and region fields for new institution registrations without altering historical institution records.
+- Newly registered institution staff receive a system-generated temporary password only through the configured phone notification adapter. Their first authenticated request is restricted to changing that password. Staff registration returns no password; without a configured phone delivery provider, creation fails with HTTP 503.
+- Production must activate the `prod` profile for HTTPS enforcement and Secure session cookies.
+- See [docs/SECURITY_CONFIGURATION.md](docs/SECURITY_CONFIGURATION.md) for trusted proxy, admin bootstrap, identity notification provider, and rate-limit configuration.
+- Do not commit real credentials. Use environment variables or a secrets manager for passwords/secrets.
 
 ## Prerequisites
 

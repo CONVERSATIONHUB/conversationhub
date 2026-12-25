@@ -31,6 +31,10 @@ public class AuditLog {
     @JoinColumn(name = "user_id")
     private AppUser user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "institution_id")
+    private Institution institution;
+
     @Column(nullable = false, length = 100)
     private String action;
 

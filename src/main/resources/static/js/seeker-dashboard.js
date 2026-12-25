@@ -75,12 +75,15 @@
 
     function csrfToken() {
         const input = root.querySelector('input[name="_csrf"]');
-        return input ? input.value : '';
+        const meta = document.querySelector('meta[name="_csrf"]');
+        return input ? input.value : (meta ? meta.content : '');
     }
     async function postJson(url, method, body) {
         const headers = { 'Content-Type': 'application/json' };
         const token = csrfToken();
-        if (token) headers['X-CSRF-TOKEN'] = token;
+        if (!token) throw new Error('Security token unavailable. Refresh the page and try again.');
+        const header = document.querySelector('meta[name="_csrf_header"]');
+        headers[header ? header.content : 'X-CSRF-TOKEN'] = token;
         return fetch(url, {
             method: method,
             credentials: 'same-origin',

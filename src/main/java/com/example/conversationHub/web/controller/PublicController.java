@@ -40,10 +40,12 @@ public class PublicController {
                                  @RequestParam(required = false) String institutionId,
                                  @RequestParam(required = false) String providerId,
                                  @RequestParam(required = false) String serviceType,
-                                 @RequestParam(required = false) String location) {
+                                 @RequestParam(required = false) String location,
+                                 @RequestParam(required = false) String pricing) {
         ProviderFilter filter = new ProviderFilter(
                 category, institutionId, providerId, serviceType, location);
-        return ApiResponse.ok("Verified providers retrieved", catalogService.listVerifiedProviders(filter));
+        return ApiResponse.ok("Verified providers retrieved",
+                catalogService.listVerifiedProviders(filter, pricing));
     }
 
     @GetMapping("/providers/{providerId}")

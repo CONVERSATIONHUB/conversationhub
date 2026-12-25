@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('User Management - ' + #{app.name}, ~{::#adminUsers})}">
+<div id="adminUsers">
+    <section class="py-8 lg:py-10">
+        <div class="mx-auto max-w-7xl space-y-6">
+            <header class="glass rounded-[2rem] p-6 sm:p-8">
+                <div class="section-badge">MAIN ADMIN</div>
+                <h1 class="font-display mt-4 text-3xl text-ink">Platform accounts</h1>
+                <p class="mt-2 text-sm text-ink/60">Account type and lifecycle summary only. Personal profile and contact fields are intentionally excluded.</p>
+            </header>
+            <div th:if="${success}" th:text="${success}" class="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"></div>
+            <div th:if="${error}" th:text="${error}" class="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"></div>
+            <form method="get" th:action="@{/dashboard/admin/users}" class="glass flex flex-wrap items-end gap-3 rounded-2xl p-4">
+                <label class="min-w-[14rem] text-xs text-ink/60">Filter by platform account type
+                    <select name="accountType" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-sm">
+                        <option value="">All account types</option>
+                        <option th:each="type : ${accountTypes}" th:value="${type}" th:text="${type}" th:selected="${type == selectedAccountType}">SEEKER</option>
+                    </select>
+                </label>
+                <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Filter</button>
+                <a th:href="@{/dashboard/admin/users}" class="text-sm font-semibold text-brand">Clear</a>
+            </form>
+
+            <div class="space-y-4">
+                <article th:each="user : ${users}" class="glass rounded-2xl p-5">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 class="font-semibold" th:text="${'Account #' + user.id + ' · ' + user.accountType}">Account</h2>
+                            <p class="mt-1 text-xs text-ink/55" th:text="${'Authority: ' + user.role + ' · ' + (user.verified ? 'verified' : 'unverified') + ' · ' + (user.active ? 'active' : 'inactive')}">Status</p>
+                            <p class="mt-1 text-xs text-ink/50" th:text="${'Institution link: ' + user.institutionLinked + ' · Provider link: ' + user.providerLinked}">Links</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <form th:if="${user.id != currentUserId}" th:action="@{'/dashboard/admin/users/' + ${user.id} + '/active'}" method="post">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <input type="hidden" name="active" th:value="${!user.active}">
+                                <button class="btn-soft rounded-xl px-3 py-2 text-xs font-semibold" th:text="${user.active ? 'Deactivate' : 'Activate'}">Change status</button>
+                            </form>
+                            <form th:if="${user.id != currentUserId}" th:action="@{'/dashboard/admin/users/' + ${user.id} + '/role'}" method="post" class="flex items-center gap-2">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="accountType" class="rounded-xl border border-ink/10 px-2 py-2 text-xs">
+                                    <option th:each="type : ${accountTypes}" th:value="${type}" th:text="${type}" th:selected="${type == user.accountType}">SEEKER</option>
+                                </select>
+                                <button class="btn-primary rounded-xl px-3 py-2 text-xs font-semibold">Update type</button>
+                            </form>
+                            <form th:if="${user.id != currentUserId}" th:action="@{'/dashboard/admin/users/' + ${user.id} + '/deletion'}" method="post" class="flex flex-wrap items-center gap-2" onsubmit="return confirm('Apply this account deletion choice? Permanent deletion is allowed only when no linked records exist.');">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <select name="deletionType" required class="rounded-xl border border-ink/10 px-2 py-2 text-xs">
+                                    <option value="PARTIAL">Partial: deactivate</option>
+                                    <option value="PERMANENT">Permanent: delete</option>
+                                </select>
+                                <input name="reason" maxlength="1000" placeholder="Reason (optional)" class="min-w-32 rounded-xl border border-ink/10 px-2 py-2 text-xs">
+                                <button class="btn-soft rounded-xl px-3 py-2 text-xs font-semibold">Apply deletion</button>
+                            </form>
+                        </div>
+                    </div>
+                </article>
+                <p th:if="${#lists.isEmpty(users)}" class="glass rounded-2xl p-6 text-sm text-ink/50">No accounts match this filter.</p>
+            </div>
+
+            <section class="glass rounded-[2rem] p-6 sm:p-8">
+                <h2 class="font-display text-2xl">Account deletion requests</h2>
+                <div class="mt-4 divide-y divide-ink/10">
+                    <article th:each="request : ${deletionRequests}" class="flex flex-wrap items-center justify-between gap-3 py-4">
+                        <div>
+                            <p class="font-semibold" th:text="${'Request #' + request.id + ' · Account #' + request.userId}">Request</p>
+                            <p class="mt-1 text-xs text-ink/50" th:text="${request.status + ' · ' + #temporals.format(request.requestedAt, 'dd MMM yyyy')}">Status</p>
+                        </div>
+                        <div th:if="${request.status == 'PENDING'}" class="flex gap-2">
+                            <form th:action="@{'/dashboard/admin/users/deletion-requests/' + ${request.id} + '/approve'}" method="post">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button class="btn-primary rounded-xl px-3 py-2 text-xs font-semibold">Anonymise</button>
+                            </form>
+                            <form th:action="@{'/dashboard/admin/users/deletion-requests/' + ${request.id} + '/reject'}" method="post">
+                                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                                <button class="btn-soft rounded-xl px-3 py-2 text-xs font-semibold">Reject</button>
+                            </form>
+                        </div>
+                    </article>
+                    <p th:if="${#lists.isEmpty(deletionRequests)}" class="py-4 text-sm text-ink/50">No deletion requests.</p>
+                </div>
+            </section>
+        </div>
+    </section>
+</div>
+</html>

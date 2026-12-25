@@ -4,6 +4,7 @@ import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Booking;
 import com.example.conversationHub.domain.Institution;
+import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
@@ -53,37 +54,43 @@ public class ReportingService {
     }
 
     public PlatformStatsView platformStats(String username) {
-        requireAdmin(username);
+        AppUser admin = requireAdmin(username);
 
         Map<String, Long> institutionsByStatus = new LinkedHashMap<>();
-        for (Institution institution : institutionRepository.findAll()) {
-            increment(institutionsByStatus,
-                    institution.getStatus() == null ? "UNKNOWN" : institution.getStatus().name());
+        for (var status : com.example.conversationHub.domain.enums.InstitutionStatus.values()) {
+            institutionsByStatus.put(status.name(), institutionRepository.countByStatus(status));
         }
 
         Map<String, Long> providersByCategory = new LinkedHashMap<>();
-        for (Provider provider : providerRepository.findAll()) {
-            increment(providersByCategory, categoryOf(provider.getService()));
+        for (ProviderRepository.CategoryCount row : providerRepository.countByServiceCategory()) {
+            providersByCategory.put(row.getCategory() == null ? "UNKNOWN" : row.getCategory().name(),
+                    row.getCount());
+        }
+        Map<String, Long> providersByStatus = new LinkedHashMap<>();
+        for (var status : com.example.conversationHub.domain.enums.VerificationStatus.values()) {
+            providersByStatus.put(status.name(), providerRepository.countByVerificationStatus(status));
         }
 
         Map<String, Long> bookingsByCategory = new LinkedHashMap<>();
         Map<String, Long> bookingsByStatus = new LinkedHashMap<>();
         Map<String, Map<String, Long>> byCategoryAndStatus = new LinkedHashMap<>();
-        for (Booking booking : bookingRepository.findAll()) {
-            String category = categoryOf(booking.getService());
-            String status = statusOf(booking);
+        for (BookingRepository.CategoryStatusCount row : bookingRepository.countByServiceCategoryAndStatus()) {
+            String category = row.getCategory() == null ? "UNKNOWN" : row.getCategory().name();
+            String status = row.getStatus() == null ? "UNKNOWN" : row.getStatus().name();
             increment(bookingsByCategory, category);
-            increment(bookingsByStatus, status);
+            bookingsByStatus.merge(status, row.getCount(), Long::sum);
             byCategoryAndStatus.computeIfAbsent(category, key -> new LinkedHashMap<>());
-            increment(byCategoryAndStatus.get(category), status);
+            byCategoryAndStatus.get(category).merge(status, row.getCount(), Long::sum);
         }
 
         return new PlatformStatsView(
                 institutionRepository.count(),
                 providerRepository.count(),
+                providerRepository.countByInstitutionIsNullAndRegisteredBy_Id(admin.getId()),
                 bookingRepository.count(),
                 institutionsByStatus,
                 providersByCategory,
+                providersByStatus,
                 bookingsByCategory,
                 bookingsByStatus,
                 byCategoryAndStatus
@@ -91,10 +98,11 @@ public class ReportingService {
     }
 
     public InstitutionStatsView institutionStats(Long institutionId, String username) {
+        AppUser actor = currentUserService.require(username);
         requireInstitutionViewer(institutionId, username);
         Institution institution = institutionRepository.findById(institutionId)
                 .orElseThrow(() -> new IllegalArgumentException("Institution not found"));
-        List<Booking> bookings = bookingRepository.findByProvider_Institution_Id(institutionId);
+        List<Booking> bookings = visibleInstitutionBookings(institutionId, actor);
 
         long approvals = 0;
         long rejections = 0;
@@ -134,42 +142,64 @@ public class ReportingService {
         );
     }
 
-    public List<BookingReportRow> platformBookingRows(String username) {
-        requireAdmin(username);
-        return bookingRepository.findAll().stream().map(this::toRow).toList();
-    }
-
     public List<BookingReportRow> institutionBookingRows(Long institutionId, String username) {
+        AppUser actor = currentUserService.require(username);
         requireInstitutionViewer(institutionId, username);
-        return bookingRepository.findByProvider_Institution_Id(institutionId).stream()
-                .map(this::toRow)
+        return visibleInstitutionBookings(institutionId, actor).stream()
+                .map(booking -> toRow(booking, maySeeSeekerContact(institutionId, booking, actor)))
                 .toList();
     }
 
-    public String platformBookingsCsv(String username) {
-        return toCsv(platformBookingRows(username));
+    public String platformAggregateCsv(String username) {
+        PlatformStatsView stats = platformStats(username);
+        StringBuilder csv = new StringBuilder("metric,category,status,count\n");
+        appendCounts(csv, "institutions", null, stats.institutionsByStatus());
+        appendCounts(csv, "providers", "category", stats.providersByCategory());
+        appendCounts(csv, "providers", "lifecycle", stats.providersByStatus());
+        appendCounts(csv, "bookings", null, stats.bookingsByStatus());
+        stats.bookingsByCategoryAndStatus().forEach((category, statuses) ->
+                appendCounts(csv, "bookings", category, statuses));
+        return csv.toString();
     }
 
     public String institutionBookingsCsv(Long institutionId, String username) {
+        AppUser actor = currentUserService.require(username);
         requireInstitutionExporter(institutionId, username);
-        return toCsv(bookingRepository.findByProvider_Institution_Id(institutionId).stream()
-                .map(this::toRow)
+        return toCsv(visibleInstitutionBookings(institutionId, actor).stream()
+                .map(booking -> toRow(booking, maySeeSeekerContact(institutionId, booking, actor)))
                 .toList());
     }
 
-    private void requireAdmin(String username) {
+    /**
+     * Institution reports obey the same provider scope as booking views and schedules.
+     * Main Admin retains read-only platform visibility.
+     */
+    private List<Booking> visibleInstitutionBookings(Long institutionId, AppUser actor) {
+        List<Booking> bookings = bookingRepository.findByProvider_Institution_Id(institutionId);
+        InstitutionMembership membership = accessService.findMembership(institutionId, actor.getId());
+        if (membership == null || !membership.isActive()) {
+            throw new ForbiddenException("Institution membership is required");
+        }
+        return bookings.stream()
+                .filter(booking -> accessService.canAccessProvider(membership, actor, booking.getProvider()))
+                .toList();
+    }
+
+    /** Seeker contact details in reports are limited to the assigned approver or provider. */
+    private boolean maySeeSeekerContact(Long institutionId, Booking booking, AppUser actor) {
+        return accessService.hasProviderPermission(institutionId, booking.getProvider(), actor,
+                        InstitutionPermission.BOOKING_DECIDE);
+    }
+
+    private AppUser requireAdmin(String username) {
         AppUser actor = currentUserService.require(username);
         if (actor.getAccountType() != AccountType.MAIN_ADMIN) {
             throw new ForbiddenException("Main administrator access is required");
         }
+        return actor;
     }
 
     private void requireInstitutionViewer(Long institutionId, String username) {
-        AppUser actor = currentUserService.require(username);
-        // Main Admin has read-only platform visibility; it cannot edit institution data.
-        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
-            return;
-        }
         if (institutionId == null) {
             throw new IllegalArgumentException("Institution id is required");
         }
@@ -177,17 +207,13 @@ public class ReportingService {
     }
 
     private void requireInstitutionExporter(Long institutionId, String username) {
-        AppUser actor = currentUserService.require(username);
-        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
-            return;
-        }
         if (institutionId == null) {
             throw new IllegalArgumentException("Institution id is required");
         }
         accessService.require(institutionId, username, InstitutionPermission.REPORT_EXPORT);
     }
 
-    private BookingReportRow toRow(Booking booking) {
+    private BookingReportRow toRow(Booking booking, boolean includeSeekerContact) {
         Provider provider = booking.getProvider();
         ServiceEntity service = booking.getService();
         AppUser seeker = booking.getSeeker();
@@ -200,9 +226,9 @@ public class ReportingService {
                 provider == null ? null : provider.getName(),
                 categoryOf(service),
                 service == null ? null : service.getServiceType(),
-                seeker == null ? null : seeker.getName(),
-                seeker == null ? null : seeker.getPhone(),
-                seeker == null ? null : seeker.getEmail(),
+                includeSeekerContact && seeker != null ? seeker.getName() : null,
+                includeSeekerContact && seeker != null ? seeker.getPhone() : null,
+                includeSeekerContact && seeker != null ? seeker.getEmail() : null,
                 booking.isBookingForOther(),
                 booking.getAttendeeName(),
                 booking.getRelationship(),
@@ -211,7 +237,7 @@ public class ReportingService {
                 booking.getSubmittedAt(),
                 booking.getDecidedAt(),
                 booking.getCancellationRule(),
-                booking.getMessage()
+                includeSeekerContact ? booking.getMessage() : null
         );
     }
 
@@ -225,6 +251,14 @@ public class ReportingService {
 
     private void increment(Map<String, Long> counts, String key) {
         counts.merge(key, 1L, Long::sum);
+    }
+
+    private void appendCounts(StringBuilder csv, String metric, String category,
+                              Map<String, Long> counts) {
+        counts.forEach((status, count) -> csv.append(metric).append(',')
+                .append(escape(category)).append(',')
+                .append(escape(status)).append(',')
+                .append(count).append('\n'));
     }
 
     private String toCsv(List<BookingReportRow> rows) {

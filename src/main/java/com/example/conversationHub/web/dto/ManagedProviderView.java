@@ -8,7 +8,6 @@ public record ManagedProviderView(
         Long id,
         Long userId,
         String name,
-        String phone,
         ServiceCategory category,
         String serviceType,
         ServiceMode serviceMode,

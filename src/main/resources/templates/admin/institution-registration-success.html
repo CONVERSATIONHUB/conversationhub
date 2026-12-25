@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Institution Registered - ' + #{app.name}, ~{::#institutionRegistrationSuccess})}">
+<div id="institutionRegistrationSuccess">
+  <section class="py-8 lg:py-10">
+    <div class="glass mx-auto max-w-3xl rounded-[2rem] p-6 sm:p-8">
+      <div class="section-badge">MAIN ADMIN</div>
+      <div class="mt-4 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-emerald-900" role="status">
+        <svg class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
+        <div>
+          <h1 class="font-display text-2xl">Institution registered and activated</h1>
+          <p class="mt-1 text-sm">The Primary Institution Manager membership is ready. Share the temporary password directly with the manager; they must change it at first login.</p>
+        </div>
+      </div>
+
+      <div class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
+        <h2 class="font-semibold">Temporary Primary Manager credential</h2>
+        <p class="mt-1 text-sm">No message was sent. This credential is shown only in this successful registration response.</p>
+        <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+          <div><dt class="font-medium">Institution</dt><dd th:text="${institutionName}">Institution name</dd></div>
+          <div><dt class="font-medium">Manager phone</dt><dd th:text="${managerPhone}">+255...</dd></div>
+          <div class="sm:col-span-2"><dt class="font-medium">Temporary password</dt><dd class="mt-1"><code id="temporaryManagerPassword" class="block break-all rounded-xl bg-white/80 px-3 py-2 font-mono text-base" th:text="${managerTemporaryPassword}">temporary credential</code></dd></div>
+        </dl>
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <button id="copyTemporaryManagerPassword" type="button" class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold">Copy temporary password</button>
+          <span id="copyTemporaryManagerPasswordStatus" class="text-sm" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <p class="mt-4 text-sm text-ink/60">For security, this password is not saved in plaintext and will not appear again. The manager must choose a new password before using other account features.</p>
+      <a th:href="@{/dashboard/admin/institutions}" class="btn-soft mt-6 inline-flex rounded-xl px-5 py-3 font-semibold">Continue to institution management</a>
+    </div>
+  </section>
+  <script>
+    (() => {
+      const button = document.getElementById('copyTemporaryManagerPassword');
+      const value = document.getElementById('temporaryManagerPassword');
+      const status = document.getElementById('copyTemporaryManagerPasswordStatus');
+      if (!button || !value || !status) return;
+      button.addEventListener('click', async () => {
+        const password = value.textContent.trim();
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(password);
+          } else {
+            const input = document.createElement('textarea');
+            input.value = password;
+            input.setAttribute('readonly', '');
+            input.style.position = 'fixed';
+            input.style.opacity = '0';
+            document.body.appendChild(input);
+            input.select();
+            const copied = document.execCommand('copy');
+            input.remove();
+            if (!copied) throw new Error('Clipboard unavailable');
+          }
+          status.textContent = 'Temporary password copied.';
+        } catch (_) {
+          status.textContent = 'Copy failed. Select and copy the password manually.';
+        }
+      });
+    })();
+  </script>
+</div>
+</html>

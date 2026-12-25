@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Institution History - ' + #{app.name}, ~{::#adminInstitutionHistory})}">
+<div id="adminInstitutionHistory">
+    <section class="py-8 lg:py-10">
+        <div class="mx-auto max-w-4xl space-y-6">
+            <header class="glass rounded-[2rem] p-6 sm:p-8">
+                <a th:href="@{/dashboard/admin/institutions}" class="text-sm font-semibold text-brand">← Institutions</a>
+                <div class="section-badge mt-4">MAIN ADMIN</div>
+                <h1 class="font-display mt-3 text-3xl">Institution decision history</h1>
+                <p class="mt-2 text-sm text-ink/60" th:text="${institutionName}">Institution</p>
+            </header>
+            <section class="glass rounded-[2rem] p-6 sm:p-8">
+                <div class="divide-y divide-ink/10">
+                    <article th:each="event : ${history}" class="py-4">
+                        <div class="flex flex-wrap justify-between gap-2">
+                            <span class="font-semibold" th:text="${event.action}">ACTION</span>
+                            <time class="text-xs text-ink/50" th:text="${#temporals.format(event.performedAt, 'dd MMM yyyy, HH:mm')}">Date</time>
+                        </div>
+                        <p class="mt-1 text-sm text-ink/65" th:text="${event.reason ?: 'No decision reason recorded'}">Reason</p>
+                    </article>
+                    <p th:if="${#lists.isEmpty(history)}" class="py-4 text-sm text-ink/50">No decision history recorded.</p>
+                </div>
+            </section>
+        </div>
+    </section>
+</div>
+</html>

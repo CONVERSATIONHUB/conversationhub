@@ -54,6 +54,11 @@ public record BookingView(
     }
 
     public static BookingView from(Booking booking) {
+        return from(booking, true);
+    }
+
+    /** Masks seeker contact details and the request message for viewers who are not the assigned approver or provider. */
+    public static BookingView from(Booking booking, boolean includeSeekerContact) {
         AppUser seeker = booking.getSeeker();
         Provider provider = booking.getProvider();
         ServiceEntity service = booking.getService();
@@ -77,10 +82,10 @@ public record BookingView(
                 booking.getDecisionReason(),
                 booking.getCancellationRule(),
                 booking.getResponseDeadlineHours(),
-                seeker == null ? null : seeker.getName(),
-                seeker == null ? null : seeker.getPhone(),
-                seeker == null ? null : seeker.getEmail(),
-                booking.getMessage(),
+                includeSeekerContact && seeker != null ? seeker.getName() : null,
+                includeSeekerContact && seeker != null ? seeker.getPhone() : null,
+                includeSeekerContact && seeker != null ? seeker.getEmail() : null,
+                includeSeekerContact ? booking.getMessage() : null,
                 service == null || service.getCategory() == null ? null : service.getCategory().name(),
                 currentDay,
                 provider == null || provider.getNoShowRule() == null ? null : provider.getNoShowRule(),

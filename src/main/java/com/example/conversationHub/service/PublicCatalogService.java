@@ -4,6 +4,7 @@ import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Institution;
 import com.example.conversationHub.domain.Provider;
+import com.example.conversationHub.domain.ProviderServiceOffering;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
@@ -12,11 +13,14 @@ import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
+import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.ProviderRepository;
+import com.example.conversationHub.repository.ProviderServiceOfferingRepository;
 import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.web.dto.InstitutionView;
 import com.example.conversationHub.web.dto.ProviderDetailView;
 import com.example.conversationHub.web.dto.ProviderFilter;
+import com.example.conversationHub.web.dto.ProviderOfferingView;
 import com.example.conversationHub.web.dto.ProviderView;
 import com.example.conversationHub.web.dto.SearchProviderView;
 import com.example.conversationHub.web.dto.SearchResultsView;
@@ -29,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -43,6 +48,8 @@ public class PublicCatalogService {
     private final ServiceRepository serviceRepository;
     private final ProviderRepository providerRepository;
     private final AvailabilitySlotRepository slotRepository;
+    private final ProviderBlockedDateRepository blockedDateRepository;
+    private final ProviderServiceOfferingRepository offeringRepository;
     private final InstitutionRepository institutionRepository;
     private final CurrentUserService currentUserService;
     private final AuditService auditService;
@@ -50,12 +57,16 @@ public class PublicCatalogService {
     public PublicCatalogService(ServiceRepository serviceRepository,
                                 ProviderRepository providerRepository,
                                 AvailabilitySlotRepository slotRepository,
+                                ProviderBlockedDateRepository blockedDateRepository,
+                                ProviderServiceOfferingRepository offeringRepository,
                                 InstitutionRepository institutionRepository,
                                 CurrentUserService currentUserService,
                                 AuditService auditService) {
         this.serviceRepository = serviceRepository;
         this.providerRepository = providerRepository;
         this.slotRepository = slotRepository;
+        this.blockedDateRepository = blockedDateRepository;
+        this.offeringRepository = offeringRepository;
         this.institutionRepository = institutionRepository;
         this.currentUserService = currentUserService;
         this.auditService = auditService;
@@ -152,6 +163,10 @@ public class PublicCatalogService {
         }
         int availableSlots = countAvailableSlots(provider);
         ServiceEntity service = provider.getService();
+        List<ProviderOfferingView> offerings = offeringRepository
+                .findByProviderIdAndActiveTrueOrderByNameAsc(provider.getId()).stream()
+                .map(ProviderOfferingView::from)
+                .toList();
         return new ProviderDetailView(
                 provider.getId(),
                 provider.getName(),
@@ -169,13 +184,20 @@ public class PublicCatalogService {
                 provider.getNoShowRule(),
                 provider.getNoShowRestrictionHours(),
                 availableSlots,
-                availableSlots > 0
+                availableSlots > 0,
+                provider.getBiography(),
+                provider.getCertifications(),
+                provider.getExperienceYears(),
+                provider.getLanguages(),
+                provider.getPublicDescription(),
+                provider.getTimezone(),
+                offerings
         );
     }
 
     @Transactional(readOnly = true)
     public List<InstitutionView> listApprovedInstitutions() {
-        return institutionRepository.findByStatus(InstitutionStatus.APPROVED).stream()
+        return institutionRepository.findByStatusIn(List.of(InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED)).stream()
                 .map(this::toInstitutionView)
                 .toList();
     }
@@ -194,6 +216,8 @@ public class PublicCatalogService {
                         providerId, now, now.plusMonths(3))
                 .stream()
                 .filter(slot -> !slot.isBlocked())
+                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
+                        providerId, slot.getStartTime().toLocalDate()))
                 .filter(slot -> slot.getBookedCount() < slot.getCapacity())
                 .map(this::toSlotView)
                 .toList();
@@ -268,7 +292,7 @@ public class PublicCatalogService {
                 && provider.isPublished()
                 && provider.getVerificationStatus() == VerificationStatus.VERIFIED
                 && (provider.getInstitution() == null
-                || provider.getInstitution().getStatus() == InstitutionStatus.APPROVED);
+                || provider.getInstitution().getStatus().isOperational());
     }
 
     private boolean matchesLocation(Provider provider, String location) {
@@ -316,6 +340,8 @@ public class PublicCatalogService {
                         provider.getId(), now, now.plusMonths(3))
                 .stream()
                 .filter(slot -> !slot.isBlocked())
+                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
+                        provider.getId(), slot.getStartTime().toLocalDate()))
                 .filter(slot -> slot.getBookedCount() < slot.getCapacity())
                 .count();
     }
@@ -337,6 +363,8 @@ public class PublicCatalogService {
                 institution.getName(),
                 institution.getType(),
                 institution.getLocation(),
+                institution.getCountry(),
+                institution.getRegion(),
                 institution.getStatus(),
                 institution.getManager() == null ? null : institution.getManager().getName(),
                 institution.getContactPhone(),
@@ -366,8 +394,29 @@ public class PublicCatalogService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public List<ProviderView> listVerifiedProviders(ProviderFilter filter, String pricing) {
+        return listVerifiedProviders(filter).stream()
+                .filter(view -> {
+                    if (!StringUtils.hasText(pricing)) {
+                        return true;
+                    }
+                    return providerRepository.findById(view.id())
+                            .map(provider -> matchesPricing(provider, pricing))
+                            .orElse(false);
+                })
+                .toList();
+    }
+
     private ProviderView toProviderView(Provider provider) {
         int availableSlots = countAvailableSlots(provider);
+        List<ProviderServiceOffering> activeOfferings = offeringRepository
+                .findByProviderIdAndActiveTrueOrderByNameAsc(provider.getId());
+        boolean hasFree = hasFreePricing(provider, activeOfferings);
+        ProviderServiceOffering cheapestPaid = activeOfferings.stream()
+                .filter(o -> !o.isFreeService() && o.getPrice() != null)
+                .min(Comparator.comparing(ProviderServiceOffering::getPrice))
+                .orElse(null);
         return new ProviderView(
                 provider.getId(),
                 provider.getName(),
@@ -382,14 +431,48 @@ public class PublicCatalogService {
                 provider.getService() == null ? null : provider.getService().getChargeInformation(),
                 modeLabel(provider.getServiceMode()),
                 availableSlots,
-                availableSlots > 0
+                availableSlots > 0,
+                hasFree,
+                cheapestPaid == null ? null : cheapestPaid.getPrice(),
+                cheapestPaid == null ? null : cheapestPaid.getCurrency()
         );
+    }
+
+    private boolean hasFreePricing(Provider provider, List<ProviderServiceOffering> offerings) {
+        if (!offerings.isEmpty()) {
+            return offerings.stream().anyMatch(ProviderServiceOffering::isFreeService);
+        }
+        if (provider.getService() != null && provider.getService().getCategory() == ServiceCategory.PASTORAL) {
+            return true;
+        }
+        String charge = provider.getService() == null ? null : provider.getService().getChargeInformation();
+        return charge != null && charge.toLowerCase(Locale.ROOT).contains("free");
+    }
+
+    private boolean matchesPricing(Provider provider, String pricing) {
+        if (!StringUtils.hasText(pricing)) {
+            return true;
+        }
+        List<ProviderServiceOffering> offerings = offeringRepository
+                .findByProviderIdAndActiveTrueOrderByNameAsc(provider.getId());
+        boolean hasFree = hasFreePricing(provider, offerings);
+        boolean hasPaid = offerings.stream().anyMatch(o -> !o.isFreeService())
+                || (offerings.isEmpty() && provider.getService() != null
+                && StringUtils.hasText(provider.getService().getChargeInformation())
+                && !provider.getService().getChargeInformation().toLowerCase(Locale.ROOT).contains("free"));
+        if ("free".equalsIgnoreCase(pricing)) {
+            return hasFree;
+        }
+        if ("paid".equalsIgnoreCase(pricing)) {
+            return hasPaid;
+        }
+        return true;
     }
 
     @Transactional(readOnly = true)
     public InstitutionView findPublicInstitution(Long institutionId) {
         return institutionRepository.findById(institutionId)
-                .filter(i -> i.getStatus() == InstitutionStatus.APPROVED)
+                .filter(i -> i.getStatus().isOperational())
                 .map(this::toInstitutionView)
                 .orElse(null);
     }
@@ -413,6 +496,22 @@ public class PublicCatalogService {
                                     java.time.LocalTime timeTo,
                                     String availability,
                                     String sort) {
+        return search(q, category, institutionId, location, specialization,
+                date, timeFrom, timeTo, availability, null, sort);
+    }
+
+    @Transactional(readOnly = true)
+    public SearchResultsView search(String q,
+                                    ServiceCategory category,
+                                    Long institutionId,
+                                    String location,
+                                    String specialization,
+                                    java.time.LocalDate date,
+                                    java.time.LocalTime timeFrom,
+                                    java.time.LocalTime timeTo,
+                                    String availability,
+                                    String pricing,
+                                    String sort) {
         String query = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
         String loc = location == null ? "" : location.trim().toLowerCase(Locale.ROOT);
         String spec = specialization == null ? "" : specialization.trim().toLowerCase(Locale.ROOT);
@@ -420,7 +519,8 @@ public class PublicCatalogService {
         boolean wantUnavailable = "unavailable".equals(availability);
 
         List<Provider> visibleProviders = publiclyVisibleProviders();
-        List<Institution> approvedInstitutions = institutionRepository.findByStatus(InstitutionStatus.APPROVED);
+        List<Institution> approvedInstitutions = institutionRepository.findByStatusIn(
+                List.of(InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED));
 
         List<SearchProviderView> providerResults = visibleProviders.stream()
                 .filter(p -> category == null || (p.getService() != null && p.getService().getCategory() == category))
@@ -432,6 +532,7 @@ public class PublicCatalogService {
                         || containsIgnoreCase(p.getSpecialisation(), query)
                         || (p.getService() != null && containsIgnoreCase(p.getService().getServiceType(), query))
                         || (p.getInstitution() != null && containsIgnoreCase(p.getInstitution().getName(), query)))
+                .filter(p -> matchesPricing(p, pricing))
                 .filter(p -> matchesAvailability(p, date, timeFrom, timeTo, wantAvailable, wantUnavailable))
                 .map(p -> {
                     int availableSlots = countAvailableSlots(p, date, timeFrom, timeTo);
@@ -501,6 +602,8 @@ public class PublicCatalogService {
                 .findByProviderIdAndStartTimeGreaterThanEqualAndEndTimeLessThanEqual(provider.getId(), rangeStart, rangeEnd)
                 .stream()
                 .filter(slot -> !slot.isBlocked())
+                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
+                        provider.getId(), slot.getStartTime().toLocalDate()))
                 .filter(slot -> slot.getBookedCount() < slot.getCapacity())
                 .filter(slot -> timeFrom == null || !slot.getStartTime().toLocalTime().isBefore(timeFrom))
                 .filter(slot -> timeTo == null || slot.getStartTime().toLocalTime().isBefore(timeTo))

@@ -44,6 +44,7 @@ public class AccountService {
                               LanguageCode languageCode,
                               Institution institution,
                               boolean verified) {
+        PasswordPolicy.validate(password);
         if (userRepository.existsByPhone(phone)) {
             throw new IllegalArgumentException("Phone number is already registered");
         }
@@ -51,8 +52,12 @@ public class AccountService {
             throw new IllegalArgumentException("Email address is already registered");
         }
 
-        AppRole role = roleRepository.findByName(roleName)
-                .orElseThrow(() -> new IllegalStateException("Role is missing from the database: " + roleName));
+        if (accountType == null || roleName == null || !accountType.name().equals(roleName.trim())) {
+            throw new IllegalArgumentException("Platform role must match the account type");
+        }
+        AppRole role = roleRepository.findByName(accountType.name())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Role is missing from the database: " + accountType.name()));
 
         AppUser user = new AppUser();
         user.setName(name);
@@ -74,5 +79,19 @@ public class AccountService {
         languagePreferenceRepository.save(preference);
 
         return saved;
+    }
+
+    @Transactional
+    public void completeRequiredPasswordChange(String username, String newPassword) {
+        AppUser user = userRepository.findByPhone(username)
+                .or(() -> userRepository.findByEmail(username))
+                .orElseThrow(() -> new IllegalArgumentException("Account not found"));
+        if (!user.isMustChangePassword()) {
+            throw new IllegalStateException("A required password change is not pending");
+        }
+        PasswordPolicy.validate(newPassword);
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setMustChangePassword(false);
+        userRepository.save(user);
     }
 }

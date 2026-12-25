@@ -21,17 +21,22 @@ public class AdminBootstrap {
     @Order(1)
     CommandLineRunner bootstrapAdmin(AppUserRepository userRepository,
                                      AccountService accountService,
-                                     @Value("${app.admin.bootstrap.enabled:true}") boolean enabled,
-                                     @Value("${app.admin.name:Main Administrator}") String name,
-                                     @Value("${app.admin.phone:+255700000000}") String phone,
-                                     @Value("${app.admin.email:admin@conversationhub.local}") String email,
-                                     @Value("${app.admin.password:Admin123!}") String password) {
+                                     @Value("${app.admin.bootstrap.enabled:false}") boolean enabled,
+                                     @Value("${app.admin.name:}") String name,
+                                     @Value("${app.admin.phone:}") String phone,
+                                     @Value("${app.admin.email:}") String email,
+                                     @Value("${app.admin.password:}") String password) {
         return args -> {
             if (!enabled) {
                 return;
             }
+            if (name.isBlank() || phone.isBlank() || email.isBlank()
+                    || password.length() < 16 || password.length() > 100) {
+                throw new IllegalStateException(
+                        "Admin bootstrap requires configured name, phone, email, and a 16-100 character password");
+            }
             if (userRepository.findByPhone(phone).isPresent()
-                    || (email != null && !email.isBlank() && userRepository.findByEmail(email).isPresent())) {
+                    || userRepository.findByEmail(email).isPresent()) {
                 return;
             }
             accountService.createUser(
@@ -45,7 +50,7 @@ public class AdminBootstrap {
                     null,
                     true
             );
-            log.info("Bootstrapped main admin account with phone {}", phone);
+            log.info("Bootstrapped configured main administrator account");
         };
     }
 }

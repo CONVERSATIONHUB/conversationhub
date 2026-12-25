@@ -4,9 +4,11 @@ import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.Provider;
+import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
+import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.web.dto.SlotRequest;
 import com.example.conversationHub.web.dto.SlotResponse;
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -23,17 +26,20 @@ import java.util.Objects;
 public class AvailabilityService {
 
     private final AvailabilitySlotRepository slotRepository;
+    private final ProviderBlockedDateRepository blockedDateRepository;
     private final ProviderRepository providerRepository;
     private final CurrentUserService currentUserService;
     private final InstitutionAccessService accessService;
     private final AuditService auditService;
 
     public AvailabilityService(AvailabilitySlotRepository slotRepository,
+                               ProviderBlockedDateRepository blockedDateRepository,
                                ProviderRepository providerRepository,
                                CurrentUserService currentUserService,
                                InstitutionAccessService accessService,
                                AuditService auditService) {
         this.slotRepository = slotRepository;
+        this.blockedDateRepository = blockedDateRepository;
         this.providerRepository = providerRepository;
         this.currentUserService = currentUserService;
         this.accessService = accessService;
@@ -43,7 +49,7 @@ public class AvailabilityService {
     public Long createSlot(Long providerId, String username, SlotRequest request) {
         AppUser actor = currentUserService.require(username);
         Provider provider = requireManagedProvider(actor, providerId);
-        validateSlotRequest(request);
+        validateSlotRequest(providerId, request, null);
 
         AvailabilitySlot slot = new AvailabilitySlot();
         apply(slot, request);
@@ -51,7 +57,7 @@ public class AvailabilityService {
         slot.setBookedCount(0);
 
         AvailabilitySlot saved = slotRepository.save(slot);
-        auditService.record(actor, "SLOT_CREATED", "AVAILABILITY_SLOT", saved.getId());
+        recordSlotAudit(actor, provider, "SLOT_CREATED", saved);
         return saved.getId();
     }
 
@@ -59,25 +65,34 @@ public class AvailabilityService {
         AppUser actor = currentUserService.require(username);
         Provider provider = requireManagedProvider(actor, providerId);
         AvailabilitySlot slot = requireSlotForUpdate(provider, slotId);
-        validateSlotRequest(request);
+        validateSlotRequest(providerId, request, slotId);
 
         if (request.capacity() < slot.getBookedCount()) {
             throw new IllegalArgumentException("Capacity cannot be less than booked count");
         }
+        if (slot.getBookedCount() > 0
+                && (!Objects.equals(slot.getStartTime(), request.startTime())
+                || !Objects.equals(slot.getEndTime(), request.endTime()))) {
+            throw new IllegalStateException(
+                    "A slot with existing appointment requests cannot be moved");
+        }
 
         apply(slot, request);
         slotRepository.save(slot);
-        auditService.record(actor, "SLOT_UPDATED", "AVAILABILITY_SLOT", slot.getId());
+        recordSlotAudit(actor, provider, "SLOT_UPDATED", slot);
     }
 
     public void setBlocked(Long providerId, Long slotId, String username, boolean blocked) {
         AppUser actor = currentUserService.require(username);
         Provider provider = requireManagedProvider(actor, providerId);
         AvailabilitySlot slot = requireSlotForUpdate(provider, slotId);
+        if (blocked && slot.getBookedCount() > 0) {
+            throw new IllegalStateException(
+                    "A slot with existing appointment requests cannot be blocked");
+        }
         slot.setBlocked(blocked);
         slotRepository.save(slot);
-        auditService.record(actor, blocked ? "SLOT_BLOCKED" : "SLOT_UNBLOCKED",
-                "AVAILABILITY_SLOT", slot.getId());
+        recordSlotAudit(actor, provider, blocked ? "SLOT_BLOCKED" : "SLOT_UNBLOCKED", slot);
     }
 
     @Transactional(readOnly = true)
@@ -91,7 +106,7 @@ public class AvailabilityService {
                 .toList();
     }
 
-    private void validateSlotRequest(SlotRequest request) {
+    private void validateSlotRequest(Long providerId, SlotRequest request, Long excludedSlotId) {
         if (request.endTime() == null || request.startTime() == null
                 || !request.endTime().isAfter(request.startTime())) {
             throw new IllegalArgumentException("End time must be after start time");
@@ -99,6 +114,18 @@ public class AvailabilityService {
         // A slot may never be moved into the past, whether created or updated (NFR-3.3).
         if (!request.startTime().isAfter(LocalDateTime.now())) {
             throw new IllegalArgumentException("Slot start time must be in the future");
+        }
+        if (blockedDateRepository.existsByProviderIdAndBlockedDate(
+                providerId, request.startTime().toLocalDate())) {
+            throw new IllegalArgumentException("Cannot create or move availability onto an unavailable date");
+        }
+        boolean overlap = excludedSlotId == null
+                ? slotRepository.existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThan(
+                        providerId, request.endTime(), request.startTime())
+                : slotRepository.existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThanAndIdNot(
+                        providerId, request.endTime(), request.startTime(), excludedSlotId);
+        if (overlap) {
+            throw new IllegalArgumentException("Availability slots cannot overlap");
         }
     }
 
@@ -126,10 +153,21 @@ public class AvailabilityService {
      * provider assignment. Main Admin is not granted schedule authority inside institutions.</p>
      */
     public Provider requireManagedProvider(AppUser actor, Long providerId) {
+        if (actor.getAccountType() == AccountType.MAIN_ADMIN) {
+            throw new ForbiddenException("Main administrators cannot manage provider schedules");
+        }
         Provider provider = providerRepository.findById(providerId)
                 .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (provider.getInstitution() != null
+                && !provider.getInstitution().getStatus().isOperational()) {
+            throw new ForbiddenException("Institution is not approved");
+        }
 
         if (provider.getUser() != null && Objects.equals(provider.getUser().getId(), actor.getId())) {
+            if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
+                    && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
+                throw new ForbiddenException("Provider account access is required");
+            }
             return provider;
         }
 
@@ -142,12 +180,9 @@ public class AvailabilityService {
         if (membership == null || !membership.isActive()) {
             throw new ForbiddenException("Institution access is required");
         }
-        if (provider.getInstitution().getStatus() != InstitutionStatus.APPROVED) {
-            throw new ForbiddenException("Institution is not approved");
-        }
-
         var granted = accessService.permissions(membership);
-        if (granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ALL)) {
+        if (membership.getRole() != null && membership.getRole().isActive()
+                && granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ALL)) {
             return provider;
         }
         if (granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)
@@ -155,6 +190,21 @@ public class AvailabilityService {
             return provider;
         }
         throw new ForbiddenException("Not authorised to manage this provider's availability");
+    }
+
+    private void recordSlotAudit(AppUser actor, Provider provider, String action,
+                                 AvailabilitySlot slot) {
+        if (provider.getInstitution() == null) {
+            auditService.record(actor, action, "AVAILABILITY_SLOT", slot.getId());
+            return;
+        }
+        auditService.recordInstitution(actor, provider.getInstitution(), action,
+                "AVAILABILITY_SLOT", slot.getId(),
+                Map.of("providerId", provider.getId(),
+                        "startTime", slot.getStartTime(),
+                        "endTime", slot.getEndTime(),
+                        "capacity", slot.getCapacity(),
+                        "blocked", slot.isBlocked()));
     }
 
     private SlotResponse toView(AvailabilitySlot slot) {

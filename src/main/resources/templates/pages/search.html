@@ -90,6 +90,15 @@
             </div>
 
             <div class="search-filter-field">
+                <label for="filterPricing">Pricing</label>
+                <select id="filterPricing" name="pricing">
+                    <option value="">All pricing</option>
+                    <option value="free" th:selected="${pricing == 'free'}">Free services</option>
+                    <option value="paid" th:selected="${pricing == 'paid'}">Paid services</option>
+                </select>
+            </div>
+
+            <div class="search-filter-field">
                 <label for="filterSort" th:text="#{search.sort.label}">Sort results</label>
                 <select id="filterSort" name="sort">
                     <option value="relevance" th:selected="${sort == 'relevance'}" th:text="#{search.sort.relevance}">Most relevant</option>
@@ -136,7 +145,7 @@
                         </div>
                         <p th:if="${provider.institutionName != null}" th:text="${provider.institutionName}">Institution</p>
                         <p th:if="${provider.location != null and !provider.location.isBlank()}" th:text="${provider.location}">Location</p>
-                        <p class="search-result-meta" th:if="${provider.available}" th:text="${#messages.msg('search.availableAt', #temporals.format(provider.nextAvailable, 'EEE, dd MMM, HH:mm'))}">Available</p>
+                        <p class="search-result-meta" th:if="${provider.available}" th:text="#{home.providers.available}">Available</p>
                         <p class="search-result-meta" th:unless="${provider.available}" th:text="#{search.unavailable}">No available appointment found in this search window</p>
                             <a class="search-profile-link" th:href="@{'/provider/' + ${provider.id}}"><span th:text="#{search.providerProfile}">View provider profile</span> <span aria-hidden="true">→</span></a>
                     </article>

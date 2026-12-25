@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -56,6 +57,24 @@ public class InstitutionRoleService {
                 .toList();
     }
 
+    /**
+     * Active roles the caller may assign to staff members under {@code STAFF_MANAGE}, obeying
+     * the same anti-escalation rules as {@link #resolveAssignableRole(Long, Long, AppUser)}.
+     */
+    @Transactional(readOnly = true)
+    public List<InstitutionRoleView> listAssignableRoles(Long institutionId, String username) {
+        AppUser actor = accessService.requireUser(username);
+        accessService.require(institutionId, username, InstitutionPermission.STAFF_MANAGE);
+        boolean owner = accessService.isOwnerManager(institutionId, actor);
+        Set<InstitutionPermission> own = owner ? Set.of() : accessService.permissionsOf(institutionId, actor);
+        return roleRepository.findByInstitution_IdOrderByNameAsc(institutionId).stream()
+                .filter(InstitutionRole::isActive)
+                .filter(role -> owner
+                        || (!role.isProtectedRole() && own.containsAll(role.getPermissions())))
+                .map(InstitutionRoleService::toView)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<PermissionView> permissionCatalog(Long institutionId, String username) {
         accessService.require(institutionId, username, InstitutionPermission.ROLE_MANAGE);
@@ -84,7 +103,9 @@ public class InstitutionRoleService {
         role.setCreatedBy(actor);
         role.setPermissions(new LinkedHashSet<>(requested));
         InstitutionRole saved = roleRepository.save(role);
-        auditService.record(actor, "ROLE_CREATED", "INSTITUTION_ROLE", saved.getId());
+        auditService.recordInstitution(actor, institution, "ROLE_CREATED",
+                "INSTITUTION_ROLE", saved.getId(),
+                Map.of("name", saved.getName(), "permissions", requested));
         return saved.getId();
     }
 
@@ -101,10 +122,13 @@ public class InstitutionRoleService {
         ensureCanEdit(role, actor, institutionId);
         ensureNameAvailable(institutionId, request.name(), roleId);
 
+        String oldName = role.getName();
         role.setName(request.name().trim());
         role.setDescription(request.description());
         roleRepository.save(role);
-        auditService.record(actor, "ROLE_UPDATED", "INSTITUTION_ROLE", role.getId());
+        auditService.recordInstitution(actor, role.getInstitution(), "ROLE_UPDATED",
+                "INSTITUTION_ROLE", role.getId(),
+                Map.of("oldName", oldName, "newName", role.getName()));
     }
 
     public void updateRolePermissions(Long institutionId, Long roleId, String username,
@@ -119,9 +143,12 @@ public class InstitutionRoleService {
         Set<InstitutionPermission> requested = clean(permissions);
         ensureCanGrant(institutionId, actor, requested);
 
+        Set<InstitutionPermission> previous = new LinkedHashSet<>(role.getPermissions());
         role.setPermissions(new LinkedHashSet<>(requested));
         roleRepository.save(role);
-        auditService.record(actor, "ROLE_PERMISSIONS_CHANGED", "INSTITUTION_ROLE", role.getId());
+        auditService.recordInstitution(actor, role.getInstitution(), "ROLE_PERMISSIONS_CHANGED",
+                "INSTITUTION_ROLE", role.getId(),
+                Map.of("previousPermissions", previous, "permissions", requested));
     }
 
     public void deleteRole(Long institutionId, Long roleId, String username) {
@@ -135,7 +162,26 @@ public class InstitutionRoleService {
             throw new IllegalStateException("Reassign the role's members before deleting it");
         }
         roleRepository.delete(role);
-        auditService.record(actor, "ROLE_DELETED", "INSTITUTION_ROLE", roleId);
+        auditService.recordInstitution(actor, role.getInstitution(), "ROLE_DELETED",
+                "INSTITUTION_ROLE", roleId, Map.of("name", role.getName()));
+    }
+
+    public void setRoleActive(Long institutionId, Long roleId, String username, boolean active) {
+        AppUser actor = accessService.requireUser(username);
+        accessService.require(institutionId, username, InstitutionPermission.ROLE_MANAGE);
+        InstitutionRole role = requireRole(institutionId, roleId);
+        if (role.isProtectedRole() && !active) {
+            throw new IllegalStateException("A protected role cannot be deactivated");
+        }
+        ensureCanEdit(role, actor, institutionId);
+        if (role.isActive() == active) {
+            return;
+        }
+        role.setActive(active);
+        roleRepository.save(role);
+        auditService.recordInstitution(actor, role.getInstitution(),
+                active ? "ROLE_ACTIVATED" : "ROLE_DEACTIVATED",
+                "INSTITUTION_ROLE", role.getId(), Map.of("name", role.getName()));
     }
 
     /**

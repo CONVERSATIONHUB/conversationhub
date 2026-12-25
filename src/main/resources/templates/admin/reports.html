@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Aggregate Reports - ' + #{app.name}, ~{::#adminReports})}">
+<div id="adminReports">
+    <section class="py-8 lg:py-10">
+        <div class="mx-auto max-w-7xl space-y-6">
+            <header class="glass flex flex-wrap items-end justify-between gap-4 rounded-[2rem] p-6 sm:p-8">
+                <div>
+                    <div class="section-badge">MAIN ADMIN</div>
+                    <h1 class="font-display mt-4 text-3xl text-ink">Platform reports</h1>
+                    <p class="mt-2 text-sm text-ink/60">Aggregate counts only. No appointments, seeker details, schedules, or institution operations are included.</p>
+                </div>
+                <a th:href="@{/api/admin/reports/bookings.csv}" class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold">Download aggregate CSV</a>
+            </header>
+            <div class="grid gap-4 sm:grid-cols-3">
+                <article class="glass rounded-2xl p-5"><p class="text-sm text-ink/55">Institutions</p><p class="mt-2 font-display text-3xl" th:text="${platformStats.institutionCount}">0</p></article>
+                <article class="glass rounded-2xl p-5"><p class="text-sm text-ink/55">Providers</p><p class="mt-2 font-display text-3xl" th:text="${platformStats.providerCount}">0</p><p class="mt-1 text-xs text-ink/50" th:text="${platformStats.providersRegisteredByCurrentAdmin} + ' registered by you'"></p></article>
+                <article class="glass rounded-2xl p-5"><p class="text-sm text-ink/55">Appointments</p><p class="mt-2 font-display text-3xl" th:text="${platformStats.bookingCount}">0</p><p class="mt-1 text-xs text-ink/50">Aggregate count only</p></article>
+            </div>
+            <div class="grid gap-6 lg:grid-cols-2">
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <h2 class="font-display text-2xl">Institution status</h2>
+                    <dl class="mt-4 divide-y divide-ink/10">
+                        <div th:each="entry : ${platformStats.institutionsByStatus}" class="flex justify-between gap-4 py-3"><dt th:text="${entry.key}">PENDING</dt><dd class="font-semibold" th:text="${entry.value}">0</dd></div>
+                    </dl>
+                </section>
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <h2 class="font-display text-2xl">Provider lifecycle</h2>
+                    <dl class="mt-4 divide-y divide-ink/10">
+                        <div th:each="entry : ${platformStats.providersByStatus}" class="flex justify-between gap-4 py-3"><dt th:text="${entry.key}">ACTIVE</dt><dd class="font-semibold" th:text="${entry.value}">0</dd></div>
+                    </dl>
+                </section>
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <h2 class="font-display text-2xl">Appointment status (aggregate)</h2>
+                    <dl class="mt-4 divide-y divide-ink/10">
+                        <div th:each="entry : ${platformStats.bookingsByStatus}" class="flex justify-between gap-4 py-3"><dt th:text="${entry.key}">PENDING</dt><dd class="font-semibold" th:text="${entry.value}">0</dd></div>
+                    </dl>
+                </section>
+                <section class="glass rounded-[2rem] p-6 sm:p-7">
+                    <h2 class="font-display text-2xl">Providers by category</h2>
+                    <dl class="mt-4 divide-y divide-ink/10">
+                        <div th:each="entry : ${platformStats.providersByCategory}" class="flex justify-between gap-4 py-3"><dt th:text="${entry.key}">Category</dt><dd class="font-semibold" th:text="${entry.value}">0</dd></div>
+                    </dl>
+                </section>
+            </div>
+        </div>
+    </section>
+</div>
+</html>

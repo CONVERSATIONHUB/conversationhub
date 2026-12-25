@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Institution Management - ' + #{app.name}, ~{::#adminInstitutions})}">
+<div id="adminInstitutions">
+    <section class="py-8 lg:py-10">
+        <div class="mx-auto max-w-7xl space-y-6">
+            <header class="glass flex flex-wrap items-end justify-between gap-4 rounded-[2rem] p-6 sm:p-8">
+                <div>
+                    <div class="section-badge">MAIN ADMIN</div>
+                    <h1 class="font-display mt-4 text-3xl text-ink">Institution management</h1>
+                    <p class="mt-2 text-sm text-ink/60">Institutions are active immediately after Main Admin registration. Suspension remains available for platform administration.</p>
+                </div>
+                <a th:href="@{/dashboard/admin/institutions/new}" class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold">Register institution</a>
+            </header>
+            <div th:if="${success}" th:text="${success}" class="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"></div>
+            <div th:if="${error}" th:text="${error}" class="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700"></div>
+
+            <div class="space-y-4">
+                <article th:each="inst : ${institutions}" class="glass rounded-2xl p-5 sm:p-6">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 class="font-display text-xl" th:text="${inst.name}">Institution</h2>
+                            <p class="mt-1 text-sm text-ink/55" th:text="${inst.type + ' · ' + (inst.location != null ? inst.location : 'Location not provided')}">Type · Location</p>
+                            <p class="mt-1 text-xs text-ink/50" th:text="${inst.status}">PENDING</p>
+                            <p class="mt-3 text-sm text-ink/65" th:if="${inst.contactPhone != null}" th:text="${'Business contact: ' + inst.contactPhone}">Business contact</p>
+                            <p class="text-sm text-ink/65" th:if="${inst.contactEmail != null}" th:text="${inst.contactEmail}">contact@example.test</p>
+                        </div>
+                        <a th:href="@{'/dashboard/admin/institutions/' + ${inst.id} + '/history'}" class="text-sm font-semibold text-brand">Decision history</a>
+                    </div>
+                    <div class="mt-5 grid gap-3 border-t border-ink/10 pt-4 sm:grid-cols-2">
+                        <form th:if="${inst.status.name() == 'ACTIVE' or inst.status.name() == 'APPROVED'}" th:action="@{'/dashboard/admin/institutions/' + ${inst.id} + '/status'}" method="post" class="flex flex-wrap items-end gap-2">
+                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <input type="hidden" name="status" value="SUSPENDED">
+                            <label class="min-w-[12rem] flex-1 text-xs text-ink/60">Suspension reason (optional)
+                                <input name="reason" maxlength="1000" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-sm">
+                            </label>
+                            <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Suspend</button>
+                        </form>
+                        <form th:if="${inst.status.name() == 'SUSPENDED'}" th:action="@{'/dashboard/admin/institutions/' + ${inst.id} + '/status'}" method="post" class="flex flex-wrap items-end gap-2">
+                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <input type="hidden" name="status" value="ACTIVE">
+                            <label class="min-w-[12rem] flex-1 text-xs text-ink/60">Reactivation note (optional)
+                                <input name="reason" maxlength="1000" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-sm">
+                            </label>
+                            <button class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold">Reactivate</button>
+                        </form>
+                        <form th:action="@{'/dashboard/admin/institutions/' + ${inst.id} + '/deletion'}" method="post" class="flex flex-wrap items-end gap-2 sm:col-span-2" onsubmit="return confirm('Apply this institution deletion choice? Permanent deletion is allowed only when no linked records exist.');">
+                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <label class="text-xs text-ink/60">Deletion type
+                                <select name="deletionType" required class="mt-1 rounded-xl border border-ink/10 px-3 py-2 text-sm">
+                                    <option value="PARTIAL">Partial: suspend</option>
+                                    <option value="PERMANENT">Permanent: delete</option>
+                                </select>
+                            </label>
+                            <label class="min-w-[12rem] flex-1 text-xs text-ink/60">Reason (optional)
+                                <input name="reason" maxlength="1000" class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-sm">
+                            </label>
+                            <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Apply deletion</button>
+                        </form>
+                    </div>
+                </article>
+                <p th:if="${#lists.isEmpty(institutions)}" class="glass rounded-2xl p-6 text-sm text-ink/55">No institutions registered.</p>
+            </div>
+        </div>
+    </section>
+</div>
+</html>

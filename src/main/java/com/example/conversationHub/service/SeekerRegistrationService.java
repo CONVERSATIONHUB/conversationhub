@@ -28,32 +28,13 @@ public class SeekerRegistrationService {
         this.userRepository = userRepository;
     }
 
-    /** MVC registration: create a verified seeker so they can log in immediately. */
+    /** Creates the same unverified account and challenge for both the browser and API flows. */
     @Transactional
-    public Long registerSeeker(RegisterSeekerRequest request) {
-        AppUser user = accountService.createUser(
-                request.name(),
-                request.phone(),
-                request.email(),
-                request.password(),
-                AccountType.SEEKER,
-                "SEEKER",
-                request.languageCode(),
-                null,
-                true
-        );
-        user.setConsentGiven(request.consentGiven());
-        if (request.consentGiven()) {
-            user.setConsentAt(LocalDateTime.now());
-        }
-        userRepository.save(user);
-        return user.getId();
+    public AuthRegistrationResponse registerSeeker(RegisterSeekerRequest request) {
+        return registerWithVerification(request);
     }
 
-    /**
-     * Creates an unverified seeker and returns the registration challenge. Release 1 has no
-     * SMS/email transport, so the generated code is included in the API response.
-     */
+    /** Creates an unverified seeker and dispatches a phone verification challenge. */
     @Transactional
     public AuthRegistrationResponse registerWithVerification(RegisterSeekerRequest request) {
         AppUser user = accountService.createUser(
@@ -77,6 +58,6 @@ public class SeekerRegistrationService {
         AuthChallengeResponse challenge = identityService.createChallenge(
                 user, VerificationChannel.PHONE, VerificationChallengeType.REGISTRATION, user.getPhone());
         return new AuthRegistrationResponse(user.getId(), challenge.challengeId(),
-                challenge.code(), challenge.channel());
+                challenge.channel());
     }
 }

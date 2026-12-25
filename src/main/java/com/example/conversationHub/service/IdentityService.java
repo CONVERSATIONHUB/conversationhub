@@ -9,29 +9,36 @@ import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.PasswordResetTokenRepository;
 import com.example.conversationHub.repository.VerificationChallengeRepository;
 import com.example.conversationHub.web.dto.AuthChallengeResponse;
-import com.example.conversationHub.web.dto.AuthPasswordResetResponse;
 import com.example.conversationHub.web.dto.ContactChangeRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionInformation;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Local verification and password recovery. Release 1 has no SMS/email transport (NFR-8.4),
- * so generated codes and recovery tokens are returned in the API response while only their
- * hashes are stored in the database.
+ * Verification and password recovery. Delivery is delegated to a configured identity
+ * notification provider; the application fails closed when no provider is available.
  */
 @Service
 @Transactional
 public class IdentityService {
 
+    private static final Logger log = LoggerFactory.getLogger(IdentityService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final VerificationChallengeRepository challengeRepository;
@@ -40,6 +47,9 @@ public class IdentityService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
+    private final IdentityNotificationService notificationService;
+    private final AuthenticationRateLimiter rateLimiter;
+    private final SessionRegistry sessionRegistry;
     private final MessageSource messageSource;
     private final long codeTtlMinutes;
     private final long resetTtlMinutes;
@@ -51,6 +61,9 @@ public class IdentityService {
                            PasswordEncoder passwordEncoder,
                            AuditService auditService,
                            CurrentUserService currentUserService,
+                           IdentityNotificationService notificationService,
+                           AuthenticationRateLimiter rateLimiter,
+                           SessionRegistry sessionRegistry,
                            MessageSource messageSource,
                            @Value("${app.verification.code-ttl-minutes:30}") long codeTtlMinutes,
                            @Value("${app.password-reset.ttl-minutes:30}") long resetTtlMinutes,
@@ -61,6 +74,9 @@ public class IdentityService {
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
+        this.notificationService = notificationService;
+        this.rateLimiter = rateLimiter;
+        this.sessionRegistry = sessionRegistry;
         this.messageSource = messageSource;
         this.codeTtlMinutes = codeTtlMinutes;
         this.resetTtlMinutes = resetTtlMinutes;
@@ -69,6 +85,8 @@ public class IdentityService {
 
     public AuthChallengeResponse createChallenge(AppUser user, VerificationChannel channel,
                                                  VerificationChallengeType type, String targetValue) {
+        requireDelivery(channel);
+        rateLimiter.consume("verification:" + type.name() + ":" + channel.name(), targetValue);
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         VerificationChallenge challenge = new VerificationChallenge();
         challenge.setUser(user);
@@ -79,13 +97,19 @@ public class IdentityService {
         challenge.setExpiresAt(LocalDateTime.now().plusMinutes(codeTtlMinutes));
         challenge.setAttempts(0);
         VerificationChallenge saved = challengeRepository.save(challenge);
-        return new AuthChallengeResponse(saved.getId(), code, channel.name(), targetValue, user.getId());
+        notificationService.sendVerificationCode(saved.getId(), channel, targetValue, code,
+                Duration.ofMinutes(codeTtlMinutes).toSeconds());
+        return new AuthChallengeResponse(saved.getId(), channel.name(), targetValue, user.getId());
     }
 
     /** Verifies a registration or contact-change challenge and returns the verified user. */
+    @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyChallenge(Long challengeId, String code) {
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
-                .orElseThrow(() -> new IllegalArgumentException(message("auth.invalid_code")));
+                .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
+        if (challenge.getType() != VerificationChallengeType.REGISTRATION) {
+            throw new InvalidIdentityTokenException(message("auth.invalid_code"));
+        }
         AppUser user = challenge.getUser();
         validateChallenge(challenge, code);
 
@@ -107,10 +131,13 @@ public class IdentityService {
     /** Invalidates the previous challenge and issues a fresh one for the same purpose. */
     public AuthChallengeResponse resendCode(Long challengeId) {
         VerificationChallenge previous = challengeRepository.findById(challengeId)
-                .orElseThrow(() -> new IllegalArgumentException(message("auth.invalid_code")));
-        if (previous.getAttempts() >= maxAttempts || previous.getConsumedAt() != null) {
-            throw new IllegalArgumentException(message("auth.code_expired"));
+                .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
+        if (previous.getAttempts() >= maxAttempts || previous.getConsumedAt() != null
+                || !previous.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new InvalidIdentityTokenException(message("auth.code_expired"));
         }
+        rateLimiter.consume("verification:" + previous.getType().name() + ":"
+                + previous.getChannel().name(), previous.getTargetValue());
         previous.setConsumedAt(LocalDateTime.now());
         challengeRepository.save(previous);
         return createChallenge(previous.getUser(), previous.getChannel(), previous.getType(),
@@ -121,70 +148,82 @@ public class IdentityService {
         return resendCode(challengeId);
     }
 
-    /** Creates a single-use recovery token; the raw token is returned, a hash is persisted. */
-    public AuthPasswordResetResponse forgotPassword(String identifier) {
+    /** Issues a reset token only through the user's verified phone; callers always get the same response. */
+    public void forgotPassword(String identifier) {
+        rateLimiter.consume("password-reset", identifier);
+        requireDelivery(VerificationChannel.PHONE);
         if (identifier == null || identifier.isBlank()) {
-            throw new IllegalArgumentException(message("auth.invalid_token"));
+            return;
         }
         String trimmed = identifier.trim();
-        AppUser user = userRepository.findByPhone(trimmed)
-                .or(() -> userRepository.findByEmail(trimmed))
-                .orElseThrow(() -> new IllegalArgumentException(message("auth.invalid_token")));
-        if (!user.isVerified() || !user.isActive()) {
-            throw new IllegalArgumentException(message("auth.invalid_token"));
-        }
+        Optional<AppUser> found = userRepository.findByPhone(trimmed)
+                .or(() -> userRepository.findByEmail(trimmed));
+        if (found.isEmpty()) return;
+
+        AppUser user = found.get();
+        if (!user.isVerified() || !user.isActive() || user.getPhone() == null || user.getPhone().isBlank()) return;
 
         String reference = UUID.randomUUID().toString();
-        String rawToken = UUID.randomUUID().toString();
+        String rawToken = randomToken();
+        LocalDateTime now = LocalDateTime.now();
+        invalidateOutstandingResetTokens(user.getId(), now);
         PasswordResetToken token = new PasswordResetToken();
         token.setUser(user);
         token.setReference(reference);
         token.setTokenHash(passwordEncoder.encode(rawToken));
-        token.setExpiresAt(LocalDateTime.now().plusMinutes(resetTtlMinutes));
+        token.setExpiresAt(now.plusMinutes(resetTtlMinutes));
         token.setAttempts(0);
         PasswordResetToken saved = tokenRepository.save(token);
-
-        return new AuthPasswordResetResponse(reference + ":" + rawToken, saved.getId(),
-                resetTtlMinutes * 60);
+        try {
+            notificationService.sendPasswordResetToken(VerificationChannel.PHONE, user.getPhone(),
+                    reference + ":" + rawToken, Duration.ofMinutes(resetTtlMinutes).toSeconds());
+        } catch (IdentityNotificationException ex) {
+            saved.setConsumedAt(LocalDateTime.now());
+            tokenRepository.save(saved);
+            log.error("Password-reset delivery failed; response remains generic ({})",
+                    ex.getClass().getSimpleName());
+        }
     }
 
-    public AuthPasswordResetResponse requestPasswordReset(String identifier) {
-        return forgotPassword(identifier);
+    public void requestPasswordReset(String identifier) {
+        forgotPassword(identifier);
     }
 
     /** Consumes a recovery token and stores the new (hashed) password. */
+    @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser resetPassword(String tokenValue, String newPassword) {
+        PasswordPolicy.validate(newPassword);
         if (tokenValue == null || !tokenValue.contains(":")) {
-            throw new IllegalArgumentException(message("auth.invalid_token"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_token"));
         }
         int separator = tokenValue.indexOf(':');
         String reference = tokenValue.substring(0, separator);
         String rawToken = tokenValue.substring(separator + 1);
         PasswordResetToken token = tokenRepository.findByReference(reference)
-                .orElseThrow(() -> new IllegalArgumentException(message("auth.invalid_token")));
+                .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_token")));
         if (token.getConsumedAt() != null) {
-            throw new IllegalArgumentException(message("auth.invalid_token"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_token"));
         }
-        if (token.getExpiresAt().isBefore(LocalDateTime.now())
+        if (!token.getExpiresAt().isAfter(LocalDateTime.now())
                 || token.getAttempts() >= maxAttempts) {
-            throw new IllegalArgumentException(message("auth.invalid_token"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_token"));
         }
         if (!passwordEncoder.matches(rawToken, token.getTokenHash())) {
             token.setAttempts(token.getAttempts() + 1);
             tokenRepository.save(token);
-            throw new IllegalArgumentException(message("auth.invalid_token"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_token"));
         }
 
         AppUser user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
-        token.setConsumedAt(LocalDateTime.now());
-        tokenRepository.save(token);
+        invalidateOutstandingResetTokens(user.getId(), LocalDateTime.now());
+        expireSessions(user);
         auditService.record(user, "PASSWORD_RESET", "APP_USER", user.getId());
         return user;
     }
 
-    /** Starts a contact change; the code is returned in the response for release 1. */
+    /** Starts a contact change and delivers the code through the selected verified channel. */
     public AuthChallengeResponse requestContactChange(String username, ContactChangeRequest request) {
         return requestContactChange(username, request.phone(), request.email());
     }
@@ -211,13 +250,14 @@ public class IdentityService {
     }
 
     /** Applies a verified contact change after repeating the uniqueness checks. */
+    @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyContactChange(String username, Long challengeId, String code) {
         AppUser user = currentUserService.require(username);
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
-                .orElseThrow(() -> new IllegalArgumentException(message("auth.invalid_code")));
+                .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
         if (challenge.getType() != VerificationChallengeType.CONTACT_CHANGE
                 || challenge.getUser() == null || !challenge.getUser().getId().equals(user.getId())) {
-            throw new IllegalArgumentException(message("auth.invalid_code"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_code"));
         }
         validateChallenge(challenge, code);
 
@@ -243,20 +283,52 @@ public class IdentityService {
 
     private void validateChallenge(VerificationChallenge challenge, String code) {
         if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException(message("auth.invalid_code"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_code"));
         }
         if (challenge.getConsumedAt() != null) {
-            throw new IllegalArgumentException(message("auth.invalid_code"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_code"));
         }
-        if (challenge.getExpiresAt().isBefore(LocalDateTime.now())
+        if (!challenge.getExpiresAt().isAfter(LocalDateTime.now())
                 || challenge.getAttempts() >= maxAttempts) {
-            throw new IllegalArgumentException(message("auth.code_expired"));
+            throw new InvalidIdentityTokenException(message("auth.code_expired"));
         }
         if (!passwordEncoder.matches(code.trim(), challenge.getCodeHash())) {
             challenge.setAttempts(challenge.getAttempts() + 1);
             challengeRepository.save(challenge);
-            throw new IllegalArgumentException(message("auth.invalid_code"));
+            throw new InvalidIdentityTokenException(message("auth.invalid_code"));
         }
+    }
+
+    private void requireDelivery(VerificationChannel channel) {
+        if (!notificationService.isConfiguredFor(channel)) {
+            throw new NotificationDeliveryUnavailableException();
+        }
+    }
+
+    private void invalidateOutstandingResetTokens(Long userId, LocalDateTime consumedAt) {
+        tokenRepository.findByUser_IdAndConsumedAtIsNull(userId).forEach(token -> {
+            token.setConsumedAt(consumedAt);
+            tokenRepository.save(token);
+        });
+    }
+
+    private void expireSessions(AppUser user) {
+        Set<String> usernames = user.getEmail() == null || user.getEmail().isBlank()
+                ? Set.of(user.getPhone())
+                : Set.of(user.getPhone(), user.getEmail());
+        for (Object principal : sessionRegistry.getAllPrincipals()) {
+            if (principal instanceof UserDetails details && usernames.contains(details.getUsername())) {
+                for (SessionInformation session : sessionRegistry.getAllSessions(principal, false)) {
+                    session.expireNow();
+                }
+            }
+        }
+    }
+
+    private static String randomToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private void assertPhoneAvailable(String phone, AppUser user) {

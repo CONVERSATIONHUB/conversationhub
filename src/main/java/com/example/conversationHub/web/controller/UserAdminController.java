@@ -1,5 +1,6 @@
 package com.example.conversationHub.web.controller;
 
+import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.service.UserAdminService;
 import com.example.conversationHub.web.dto.ApiResponse;
 import com.example.conversationHub.web.dto.UserAdminActiveRequest;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -28,8 +30,10 @@ public class UserAdminController {
     }
 
     @GetMapping
-    public ApiResponse listUsers() {
-        return ApiResponse.ok("Users retrieved", userAdminService.listUsers());
+    public ApiResponse listUsers(@RequestParam(required = false) AccountType accountType,
+                                 Authentication authentication) {
+        return ApiResponse.ok("Users retrieved",
+                userAdminService.listUsers(authentication.getName(), accountType));
     }
 
     @PostMapping("/{id}/role")
@@ -51,9 +55,9 @@ public class UserAdminController {
     }
 
     @GetMapping("/deletion-requests")
-    public ApiResponse listDeletionRequests() {
+    public ApiResponse listDeletionRequests(Authentication authentication) {
         return ApiResponse.ok("Deletion requests retrieved",
-                userAdminService.listDeletionRequests());
+                userAdminService.listDeletionRequests(authentication.getName()));
     }
 
     @PostMapping("/deletion-requests/{id}/approve")

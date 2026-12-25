@@ -8,10 +8,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 public interface SlotRecurrenceRepository extends JpaRepository<SlotRecurrence, Long> {
 
     List<SlotRecurrence> findByProviderIdOrderByDayOfWeekAscStartTimeAsc(Long providerId);
+
+    boolean existsByProviderIdAndDayOfWeekAndStartTimeLessThanAndEndTimeGreaterThanAndValidFromLessThanEqualAndValidUntilGreaterThanEqual(
+            Long providerId, Integer dayOfWeek, LocalTime endTime, LocalTime startTime,
+            LocalDate validUntil, LocalDate validFrom);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from SlotRecurrence r where r.provider.id = :providerId")

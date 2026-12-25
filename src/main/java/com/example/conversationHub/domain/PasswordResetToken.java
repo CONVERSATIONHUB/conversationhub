@@ -17,8 +17,8 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Single-use password recovery token. The raw token is returned to the caller in the API
- * response (release 1 has no external transport); only its hash is persisted.
+ * Single-use password recovery token. Only the token hash is persisted; delivery is handled
+ * through the user's verified communication channel.
  */
 @Entity
 @Table(name = "password_reset_token")
@@ -35,7 +35,7 @@ public class PasswordResetToken {
     @JoinColumn(name = "user_id", nullable = false)
     private AppUser user;
 
-    /** Public lookup part of the returned token; the secret part is only stored hashed. */
+    /** Non-secret lookup part paired with the one-time secret delivered out of band. */
     @Column(name = "reference", nullable = false, unique = true, length = 80)
     private String reference;
 

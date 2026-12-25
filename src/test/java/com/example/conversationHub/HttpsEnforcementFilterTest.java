@@ -15,7 +15,7 @@ class HttpsEnforcementFilterTest {
         MockHttpServletRequest request = request("http");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new HttpsEnforcementFilter(true).doFilter(request, response, new MockFilterChain());
+        new HttpsEnforcementFilter(true, "").doFilter(request, response, new MockFilterChain());
 
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("https://localhost:8080/api/public/services?lang=sw");
@@ -24,20 +24,31 @@ class HttpsEnforcementFilterTest {
     @Test
     void acceptsForwardedHttpsAndSecureRequests() throws Exception {
         MockHttpServletRequest forwarded = request("http");
+        forwarded.setRemoteAddr("10.0.0.2");
         forwarded.addHeader("X-Forwarded-Proto", "https");
         MockHttpServletResponse forwardedResponse = new MockHttpServletResponse();
         MockFilterChain forwardedChain = new MockFilterChain();
 
-        new HttpsEnforcementFilter(true).doFilter(forwarded, forwardedResponse, forwardedChain);
+        new HttpsEnforcementFilter(true, "10.0.0.2")
+                .doFilter(forwarded, forwardedResponse, forwardedChain);
 
         assertThat(forwardedResponse.getRedirectedUrl()).isNull();
         assertThat(forwardedChain.getRequest()).isSameAs(forwarded);
+
+        MockHttpServletRequest spoofed = request("http");
+        spoofed.setRemoteAddr("198.51.100.4");
+        spoofed.addHeader("X-Forwarded-Proto", "https");
+        MockHttpServletResponse spoofedResponse = new MockHttpServletResponse();
+        new HttpsEnforcementFilter(true, "10.0.0.2")
+                .doFilter(spoofed, spoofedResponse, new MockFilterChain());
+        assertThat(spoofedResponse.getRedirectedUrl())
+                .isEqualTo("https://localhost:8080/api/public/services?lang=sw");
 
         MockHttpServletRequest secure = request("https");
         MockHttpServletResponse secureResponse = new MockHttpServletResponse();
         MockFilterChain secureChain = new MockFilterChain();
 
-        new HttpsEnforcementFilter(true).doFilter(secure, secureResponse, secureChain);
+        new HttpsEnforcementFilter(true, "").doFilter(secure, secureResponse, secureChain);
 
         assertThat(secureResponse.getRedirectedUrl()).isNull();
         assertThat(secureChain.getRequest()).isSameAs(secure);
@@ -49,7 +60,7 @@ class HttpsEnforcementFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
-        new HttpsEnforcementFilter(false).doFilter(request, response, chain);
+        new HttpsEnforcementFilter(false, "").doFilter(request, response, chain);
 
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(chain.getRequest()).isSameAs(request);

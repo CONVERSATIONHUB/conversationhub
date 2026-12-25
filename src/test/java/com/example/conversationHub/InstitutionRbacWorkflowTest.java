@@ -2,6 +2,7 @@ package com.example.conversationHub;
 
 import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.InstitutionRole;
+import com.example.conversationHub.domain.Institution;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
@@ -10,6 +11,8 @@ import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.repository.BookingRepository;
+import com.example.conversationHub.repository.AuditLogRepository;
+import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionRoleRepository;
 import com.example.conversationHub.repository.ServiceRepository;
@@ -18,10 +21,13 @@ import com.example.conversationHub.service.BookingService;
 import com.example.conversationHub.service.IdentityService;
 import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionAccessService;
 import com.example.conversationHub.service.ProviderManagementService;
+import com.example.conversationHub.service.ReportingService;
 import com.example.conversationHub.service.SeekerRegistrationService;
 import com.example.conversationHub.service.StaffService;
 import com.example.conversationHub.web.dto.AuthRegistrationResponse;
+import com.example.conversationHub.web.dto.BookingReportRow;
 import com.example.conversationHub.web.dto.BookingView;
 import com.example.conversationHub.web.dto.CreateBookingRequest;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
@@ -29,6 +35,7 @@ import com.example.conversationHub.web.dto.CreateStaffRequest;
 import com.example.conversationHub.web.dto.InstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleView;
+import com.example.conversationHub.web.dto.ManagedProviderView;
 import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
 import com.example.conversationHub.web.dto.RegisterSeekerRequest;
 import com.example.conversationHub.web.dto.SlotRequest;
@@ -37,6 +44,7 @@ import com.example.conversationHub.web.exception.ForbiddenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(TestIdentityConfiguration.class)
 @Transactional
 class InstitutionRbacWorkflowTest {
 
@@ -64,11 +73,16 @@ class InstitutionRbacWorkflowTest {
     @Autowired private InstitutionRoleService roleService;
     @Autowired private StaffService staffService;
     @Autowired private ProviderManagementService providerManagementService;
+    @Autowired private ReportingService reportingService;
     @Autowired private AvailabilityService availabilityService;
     @Autowired private BookingService bookingService;
     @Autowired private SeekerRegistrationService seekerRegistrationService;
     @Autowired private IdentityService identityService;
+    @Autowired private TestIdentityConfiguration.RecordingIdentityNotificationService notifications;
     @Autowired private InstitutionMembershipRepository membershipRepository;
+    @Autowired private InstitutionRepository institutionRepository;
+    @Autowired private AuditLogRepository auditLogRepository;
+    @Autowired private InstitutionAccessService institutionAccessService;
     @Autowired private InstitutionRoleRepository roleRepository;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private ServiceRepository serviceRepository;
@@ -95,7 +109,7 @@ class InstitutionRbacWorkflowTest {
 
         String staffPhone = phone();
         Long staffId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Front Desk Person", staffPhone, null, "Pass12345!",
+                new CreateStaffRequest("Front Desk Person", staffPhone, null,
                         LanguageCode.EN, frontDeskRoleId));
         staffService.verify(institutionId, staffId, managerPhone);
 
@@ -119,6 +133,62 @@ class InstitutionRbacWorkflowTest {
     }
 
     @Test
+    void primaryManagerTransferIsAtomicAuditedAndDemotesPreviousPrimary() {
+        String primaryPhone = phone();
+        Long institutionId = registerAndApprove(primaryPhone);
+        Long previousManagerId = institutionRepository.findById(institutionId).orElseThrow()
+                .getManager().getId();
+        Long managerRoleId = roleService.listRoles(institutionId, primaryPhone).stream()
+                .filter(role -> InstitutionRole.SYSTEM_MANAGER.equals(role.systemKey()))
+                .findFirst().orElseThrow().id();
+        String nextManagerPhone = phone();
+        Long nextManagerId = staffService.createStaff(institutionId, primaryPhone,
+                new CreateStaffRequest("Next Manager", nextManagerPhone, null,
+                        LanguageCode.EN, managerRoleId));
+        staffService.verify(institutionId, nextManagerId, primaryPhone);
+
+        institutionService.transferPrimaryManager(institutionId, nextManagerId, primaryPhone);
+
+        Institution institution = institutionRepository.findById(institutionId).orElseThrow();
+        assertThat(institution.getManager().getId()).isEqualTo(nextManagerId);
+        assertThat(membershipRepository.findByInstitution_IdAndUser_Id(
+                institutionId, previousManagerId).orElseThrow()
+                .getRole().getSystemKey()).isEqualTo(InstitutionRole.SYSTEM_OFFICER);
+        assertThat(auditLogRepository.findByEntityTypeAndEntityIdOrderByPerformedAtDesc(
+                        "INSTITUTION", institutionId))
+                .anySatisfy(log -> {
+                    assertThat(log.getAction()).isEqualTo("PRIMARY_MANAGER_TRANSFERRED");
+                    assertThat(log.getInstitution().getId()).isEqualTo(institutionId);
+                    assertThat(log.getDetails()).contains(nextManagerId.toString());
+                });
+        assertThatThrownBy(() -> institutionService.transferPrimaryManager(
+                institutionId, previousManagerId, primaryPhone))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void deactivatedRoleCannotGrantPermissionsUntilReactivated() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long roleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Appointment Reader", null,
+                        Set.of(InstitutionPermission.BOOKING_VIEW)));
+        String staffPhone = phone();
+        Long staffId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Reader", staffPhone, null, LanguageCode.EN, roleId));
+        staffService.verify(institutionId, staffId, managerPhone);
+
+        roleService.setRoleActive(institutionId, roleId, managerPhone, false);
+        InstitutionMembership membership = membershipRepository
+                .findByInstitution_IdAndUser_Id(institutionId, staffId).orElseThrow();
+        assertThat(institutionAccessService.permissions(membership)).isEmpty();
+
+        roleService.setRoleActive(institutionId, roleId, managerPhone, true);
+        assertThat(institutionAccessService.permissions(membership))
+                .contains(InstitutionPermission.BOOKING_VIEW);
+    }
+
+    @Test
     void delegatedRoleManagerCannotEscalatePermissions() {
         String managerPhone = phone();
         Long institutionId = registerAndApprove(managerPhone);
@@ -134,7 +204,7 @@ class InstitutionRbacWorkflowTest {
 
         String delegatedPhone = phone();
         Long delegatedId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Delegated Admin", delegatedPhone, null, "Pass12345!",
+                new CreateStaffRequest("Delegated Admin", delegatedPhone, null,
                         LanguageCode.EN, delegatedRoleId));
         staffService.verify(institutionId, delegatedId, managerPhone);
 
@@ -153,7 +223,7 @@ class InstitutionRbacWorkflowTest {
         // Nor may they hand out the protected manager role.
         String otherPhone = phone();
         Long otherId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Other Staff", otherPhone, null, "Pass12345!",
+                new CreateStaffRequest("Other Staff", otherPhone, null,
                         LanguageCode.EN, null));
         staffService.verify(institutionId, otherId, managerPhone);
         assertThatThrownBy(() -> staffService.changeRole(
@@ -179,22 +249,24 @@ class InstitutionRbacWorkflowTest {
                 new InstitutionRoleRequest("Intruder", null, Set.of(InstitutionPermission.BOOKING_VIEW))))
                 .isInstanceOf(ForbiddenException.class);
 
-        // The same global account can hold a different role in each institution.
+        // A global account is limited to one institution, including across inactive memberships.
         String sharedPhone = phone();
         Long staffA = staffService.createStaff(institutionA, managerA,
-                new CreateStaffRequest("Shared Person", sharedPhone, null, "Pass12345!",
-                        LanguageCode.EN, null));
-        Long staffB = staffService.createStaff(institutionB, managerB,
-                new CreateStaffRequest("Shared Person", sharedPhone, null, "Pass12345!",
+                new CreateStaffRequest("Shared Person", sharedPhone, null,
                         LanguageCode.EN, null));
         staffService.verify(institutionA, staffA, managerA);
-        staffService.verify(institutionB, staffB, managerB);
-        assertThat(staffA).isEqualTo(staffB);
+        assertThatThrownBy(() -> staffService.createStaff(institutionB, managerB,
+                new CreateStaffRequest("Shared Person", sharedPhone, null,
+                        LanguageCode.EN, null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("only one institution");
 
         Long roleB = roleService.createRole(institutionB, managerB,
                 new InstitutionRoleRequest("B Only", null,
                         Set.of(InstitutionPermission.BOOKING_VIEW)));
-        staffService.changeRole(institutionB, staffB, roleB, managerB);
+        Long staffB = staffService.createStaff(institutionB, managerB,
+                new CreateStaffRequest("Staff B", phone(), null, LanguageCode.EN, roleB));
+        staffService.verify(institutionB, staffB, managerB);
 
         InstitutionMembership membershipA = membershipRepository
                 .findByInstitution_IdAndUser_Id(institutionA, staffA).orElseThrow();
@@ -210,7 +282,7 @@ class InstitutionRbacWorkflowTest {
         // A provider from one institution cannot be put in another institution's scope.
         Long providerA = createAndVerifyProvider(institutionA, managerA);
         Long officerB = staffService.createStaff(institutionB, managerB,
-                new CreateStaffRequest("Officer B", phone(), null, "Pass12345!",
+                new CreateStaffRequest("Officer B", phone(), null,
                         LanguageCode.EN, null));
         assertThatThrownBy(() -> staffService.setAssignedProviders(
                 institutionB, officerB, List.of(providerA), managerB))
@@ -227,7 +299,7 @@ class InstitutionRbacWorkflowTest {
 
         String officerPhone = phone();
         Long officerId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Receptionist", officerPhone, null, "Pass12345!",
+                new CreateStaffRequest("Receptionist", officerPhone, null,
                         LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
         staffService.setAssignedProviders(institutionId, officerId, List.of(providerOne), managerPhone);
@@ -241,6 +313,21 @@ class InstitutionRbacWorkflowTest {
                 new CreateBookingRequest(providerOne, slotOne, null, false, null, null));
         Long bookingTwo = bookingService.requestBooking(seekerPhone,
                 new CreateBookingRequest(providerTwo, slotTwo, null, false, null, null));
+
+        LocalDateTime overlappingStart = LocalDateTime.now().plusDays(1).plusMinutes(5);
+        assertThatThrownBy(() -> availabilityService.createSlot(providerOne, managerPhone,
+                new SlotRequest(overlappingStart, overlappingStart.plusMinutes(30), 1, false)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("overlap");
+        LocalDateTime movedStart = LocalDateTime.now().plusDays(5);
+        assertThatThrownBy(() -> availabilityService.updateSlot(providerOne, slotOne, managerPhone,
+                new SlotRequest(movedStart, movedStart.plusMinutes(30), 1, false)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("existing appointment");
+        assertThatThrownBy(() -> availabilityService.setBlocked(
+                providerOne, slotOne, managerPhone, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("existing appointment");
 
         List<BookingView> visible = bookingService.institutionBookings(officerPhone);
         assertThat(visible).extracting(BookingView::id)
@@ -264,17 +351,93 @@ class InstitutionRbacWorkflowTest {
                 slot(LocalDateTime.now().plusDays(4)))).isNotNull();
     }
 
+    @Test
+    void roleVisibilityIsRestrictedToAssignedProvidersAndApprovers() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerOne = createAndVerifyProvider(institutionId, managerPhone);
+        Long providerTwo = createAndVerifyProvider(institutionId, managerPhone);
+
+        String officerPhone = phone();
+        Long officerId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Receptionist", officerPhone, null,
+                        LanguageCode.EN, null));
+        staffService.verify(institutionId, officerId, managerPhone);
+        staffService.setAssignedProviders(institutionId, officerId, List.of(providerOne), managerPhone);
+
+        Long viewerRoleId = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report Viewer", null,
+                        Set.of(InstitutionPermission.BOOKING_VIEW,
+                                InstitutionPermission.REPORT_VIEW,
+                                InstitutionPermission.REPORT_EXPORT,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String viewerPhone = phone();
+        Long viewerId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Viewer", viewerPhone, null,
+                        LanguageCode.EN, viewerRoleId));
+        staffService.verify(institutionId, viewerId, managerPhone);
+        staffService.setAssignedProviders(institutionId, viewerId, List.of(providerOne), managerPhone);
+
+        Long slotOne = availabilityService.createSlot(providerOne, managerPhone,
+                slot(LocalDateTime.now().plusDays(1)));
+        Long slotTwo = availabilityService.createSlot(providerTwo, managerPhone,
+                slot(LocalDateTime.now().plusDays(2)));
+        String seekerPhone = registerVerifiedSeeker();
+        Long bookingOne = bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerOne, slotOne, "personal note", false, null, null));
+        bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerTwo, slotTwo, "other note", false, null, null));
+
+        // Assigned officer sees only their provider, booking and approver actions.
+        assertThat(providerManagementService.listInstitutionProviders(institutionId, officerPhone))
+                .extracting(ManagedProviderView::id).containsExactly(providerOne);
+        assertThat(bookingService.decidableBookingIds(officerPhone)).containsExactly(bookingOne);
+        assertThatThrownBy(() -> reportingService.institutionStats(institutionId, officerPhone))
+                .isInstanceOf(ForbiddenException.class);
+
+        // A view-only role sees the assigned booking but not seeker contact details or message.
+        BookingView viewerBooking = bookingService.getBooking(bookingOne, viewerPhone);
+        assertThat(viewerBooking.seekerName()).isNull();
+        assertThat(viewerBooking.seekerPhone()).isNull();
+        assertThat(viewerBooking.seekerEmail()).isNull();
+        assertThat(viewerBooking.message()).isNull();
+        assertThat(bookingService.institutionBookings(viewerPhone))
+                .extracting(BookingView::id).containsExactly(bookingOne);
+        assertThat(bookingService.decidableBookingIds(viewerPhone)).isEmpty();
+        assertThatThrownBy(() -> bookingService.approve(bookingOne, viewerPhone, null))
+                .isInstanceOf(ForbiddenException.class);
+        BookingReportRow viewerRow = reportingService
+                .institutionBookingRows(institutionId, viewerPhone).get(0);
+        assertThat(viewerRow.seekerPhone()).isNull();
+        assertThat(viewerRow.seekerEmail()).isNull();
+        assertThat(viewerRow.message()).isNull();
+        assertThat(reportingService.institutionBookingsCsv(institutionId, viewerPhone))
+                .doesNotContain(seekerPhone).doesNotContain("personal note");
+
+        // The assigned approver and seeker still receive contact details.
+        assertThat(bookingService.getBooking(bookingOne, officerPhone).seekerPhone())
+                .isEqualTo(seekerPhone);
+        assertThat(bookingService.getBooking(bookingOne, seekerPhone).message())
+                .isEqualTo("personal note");
+
+        // Institution-wide manager keeps full visibility.
+        assertThat(providerManagementService.listInstitutionProviders(institutionId, managerPhone))
+                .extracting(ManagedProviderView::id).containsExactlyInAnyOrder(providerOne, providerTwo);
+        assertThat(reportingService.institutionStats(institutionId, managerPhone).requestCount())
+                .isEqualTo(2);
+    }
+
     private Long registerAndApprove(String managerPhone) {
         Long id = institutionService.registerInstitution(
                 new RegisterInstitutionRequest(institutionRequest(), "Manager", managerPhone,
-                        email(), "Pass12345!", LanguageCode.EN), ADMIN);
-        institutionService.approve(id, ADMIN);
+                        email(), LanguageCode.EN), ADMIN);
         return id;
     }
 
     private InstitutionRequest institutionRequest() {
         return new InstitutionRequest("RBAC Institution", InstitutionType.GOVERNMENT,
-                "Dar es Salaam", phone(), email(), "Sample address");
+                "Ilala", "Tanzania", "Dar es Salaam", phone(), email(), "Sample address",
+                Set.of(ServiceCategory.INSTITUTIONAL));
     }
 
     private Long createAndVerifyProvider(Long institutionId, String managerPhone) {
@@ -296,7 +459,8 @@ class InstitutionRbacWorkflowTest {
         AuthRegistrationResponse registration = seekerRegistrationService.registerWithVerification(
                 new RegisterSeekerRequest("Seeker", phone, email(), "Pass12345!",
                         LanguageCode.EN, true));
-        identityService.verifyChallenge(registration.challengeId(), registration.code());
+        identityService.verifyChallenge(registration.challengeId(),
+                notifications.verificationCode(registration.challengeId()));
         return phone;
     }
 

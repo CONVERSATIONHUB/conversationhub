@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Provider Workspace - ' + #{app.name}, ~{::#providerWorkspace})}">
+<main id="providerWorkspace" class="workspace-main py-8 lg:py-10"
+      th:attr="data-provider-id=${providerProfile.id}">
+    <header class="glass flex flex-col gap-5 rounded-[2rem] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <div>
+            <p class="section-badge">INDEPENDENT PROVIDER</p>
+            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="${providerProfile.name}">Provider Workspace</h1>
+            <p class="mt-2 text-sm text-ink/60"
+               th:text="${providerProfile.verificationStatus + ' · ' + providerProfile.lifecycleStatus + (providerProfile.published ? ' · Published' : ' · Not published') + (providerProfile.pendingReverification ? ' · Re-verification pending' : '')}">Status</p>
+            <p class="mt-2 text-xs text-amber-800" th:if="${providerProfile.latestDecisionReason != null and !providerProfile.latestDecisionReason.isBlank()}"
+               th:text="${'Latest review note: ' + providerProfile.latestDecisionReason}">Review note</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a th:if="${providerProfile.published}" th:href="@{'/provider/' + ${providerProfile.id}}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">View public profile</a>
+            <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Account & notifications</a>
+        </div>
+    </header>
+
+    <div id="providerFeedback" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm font-medium" role="status" aria-live="polite"></div>
+
+    <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Personal statistics">
+        <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Pending requests</p><strong id="statPending" class="font-display mt-1 block text-3xl text-brand" th:text="${providerStats.pendingBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Confirmed</p><strong id="statConfirmed" class="font-display mt-1 block text-3xl text-emerald-700" th:text="${providerStats.confirmedBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Completed</p><strong id="statCompleted" class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.completedBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Active services</p><strong id="statOfferings" class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.activeOfferings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Upcoming open slots</p><strong id="statSlots" class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.upcomingSlots}">0</strong></article>
+    </section>
+
+    <section class="mt-5 rounded-2xl border p-5"
+             th:classappend="${profileComplete} ? ' border-emerald-200 bg-emerald-50' : ' border-amber-200 bg-amber-50'"
+             aria-labelledby="profileCompletionTitle">
+        <h2 id="profileCompletionTitle" class="font-semibold text-ink"
+            th:text="${profileComplete} ? 'Profile information complete' : 'Complete your provider profile'">Complete your provider profile</h2>
+        <p class="mt-1 text-sm text-ink/65" th:text="${'Verification status: ' + providerProfile.verificationStatus + '. Your profile is not publicly bookable until the authorized verification workflow is available and your provider account is approved.'}">Verification status: PENDING.</p>
+        <p th:if="${!profileComplete}" class="mt-2 text-sm text-ink/70" th:text="${'Still needed: ' + #strings.listJoin(missingProfileItems, ', ')}">Still needed: profile information</p>
+    </section>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-2">
+        <section class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerBookingsTitle">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">APPOINTMENTS</p>
+                    <h2 id="providerBookingsTitle" class="font-display mt-1 text-2xl text-ink">Appointment requests</h2>
+                </div>
+                <button id="refreshProviderBookings" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <div id="providerBookingsList" class="space-y-3" aria-live="polite"></div>
+            <div class="mt-6 border-t border-ink/10 pt-5">
+                <h3 class="font-display text-xl text-ink">Pending reschedule requests</h3>
+                <div id="providerReschedulesList" class="mt-3 space-y-3" aria-live="polite"></div>
+            </div>
+        </section>
+
+        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerOfferingsTitle">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">CATALOGUE & PRICING</p>
+                    <h2 id="providerOfferingsTitle" class="font-display mt-1 text-2xl text-ink">Service offerings</h2>
+                </div>
+                <button id="refreshOfferings" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <p class="text-xs text-ink/55">Pastoral services are always free. Paid counselling services require a price greater than zero and a currency. Offerings are only visible publicly when your provider profile is verified and published.</p>
+            <form id="createOfferingForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink">Service name
+                    <input class="field mt-1 w-full" name="name" required maxlength="150">
+                </label>
+                <label class="text-sm font-medium text-ink">Category
+                    <select id="offeringCategory" class="field mt-1 w-full" name="category" required>
+                        <option th:each="cat : ${independentCategories}" th:value="${cat}" th:text="${cat}">COUNSELLING_COMFORTING</option>
+                    </select>
+                </label>
+                <label class="text-sm font-medium text-ink">Duration (minutes)
+                    <input class="field mt-1 w-full" name="durationMinutes" type="number" min="5" value="60" required>
+                </label>
+                <label class="flex items-center gap-2 self-end pb-2 text-sm font-medium text-ink">
+                    <input id="offeringFreeCheckbox" type="checkbox" name="freeService" checked class="accent-brand">
+                    <span>Free service</span>
+                </label>
+                <label class="text-sm font-medium text-ink">Price
+                    <input id="offeringPriceInput" class="field mt-1 w-full" name="price" type="number" min="0" step="0.01" value="0.00" disabled>
+                </label>
+                <label class="text-sm font-medium text-ink">Currency
+                    <input id="offeringCurrencyInput" class="field mt-1 w-full" name="currency" maxlength="10" value="TZS">
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Description
+                    <textarea class="field mt-1 w-full" name="description" rows="2" maxlength="1000"></textarea>
+                </label>
+                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Add service offering</button>
+            </form>
+            <div id="offeringsList" class="mt-4 space-y-3" aria-live="polite"></div>
+        </section>
+
+        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerScheduleTitle">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">AVAILABILITY</p>
+                    <h2 id="providerScheduleTitle" class="font-display mt-1 text-2xl text-ink">Schedule & unavailable dates</h2>
+                </div>
+                <button id="refreshProviderSchedule" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <form id="providerSlotForm" class="grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink">Starts
+                    <input class="field mt-1 w-full" name="startTime" type="datetime-local" required>
+                </label>
+                <label class="text-sm font-medium text-ink">Ends
+                    <input class="field mt-1 w-full" name="endTime" type="datetime-local" required>
+                </label>
+                <label class="text-sm font-medium text-ink">Capacity
+                    <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
+                </label>
+                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Add slot</button>
+            </form>
+            <div id="providerSlotsList" class="mt-4 space-y-2"></div>
+
+            <details class="mt-4 rounded-2xl border border-ink/10 p-4">
+                <summary class="cursor-pointer text-sm font-semibold text-ink">Weekly recurring schedule</summary>
+                <form id="providerRecurrenceForm" class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-ink">Day
+                        <select class="field mt-1 w-full" name="dayOfWeek" required>
+                            <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+                            <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
+                        </select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Capacity
+                        <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Start time
+                        <input class="field mt-1 w-full" name="startTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">End time
+                        <input class="field mt-1 w-full" name="endTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Valid from
+                        <input class="field mt-1 w-full" name="validFrom" type="date" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Valid until
+                        <input class="field mt-1 w-full" name="validUntil" type="date" required>
+                    </label>
+                    <button class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold sm:col-span-2" type="submit">Save weekly rule</button>
+                </form>
+                <form id="providerGenerateForm" class="mt-3 grid gap-3 sm:grid-cols-3">
+                    <label class="text-sm font-medium text-ink">From<input class="field mt-1 w-full" name="from" type="date" required></label>
+                    <label class="text-sm font-medium text-ink">To<input class="field mt-1 w-full" name="to" type="date" required></label>
+                    <button class="btn-soft self-end rounded-xl px-4 py-2 text-sm font-semibold" type="submit">Generate</button>
+                </form>
+                <div id="providerRecurrencesList" class="mt-3 space-y-2"></div>
+            </details>
+
+            <div class="mt-4 border-t border-ink/10 pt-4">
+                <h3 class="text-sm font-semibold text-ink">Unavailable / blocked dates</h3>
+                <form id="providerBlockedDateForm" class="mt-2 grid gap-2 sm:grid-cols-3">
+                    <input class="field w-full" name="blockedDate" type="date" required aria-label="Unavailable date">
+                    <input class="field w-full" name="reason" maxlength="255" placeholder="Reason (optional)" aria-label="Reason">
+                    <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" type="submit">Block date</button>
+                </form>
+                <div id="providerBlockedDatesList" class="mt-3 space-y-2"></div>
+            </div>
+        </section>
+
+        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerProfileTitle">
+            <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROFILE & POLICIES</p>
+            <h2 id="providerProfileTitle" class="font-display mt-1 text-2xl text-ink">Professional profile</h2>
+            <p class="mt-1 text-xs text-ink/55" th:text="${providerProfile.verificationStatus == T(com.example.conversationHub.domain.enums.VerificationStatus).VERIFIED ? 'Changes to your approved public profile wait for re-verification. Policy fields and timezone apply immediately.' : 'Complete your own profile here. Your private details are not public while verification is pending.'}">Complete your own profile here.</p>
+            <form id="providerProfileForm" class="mt-4 grid gap-3 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink">Display name
+                    <input class="field mt-1 w-full" name="name" maxlength="150" th:value="${providerProfile.name}">
+                </label>
+                <label class="text-sm font-medium text-ink">Specialization
+                    <input class="field mt-1 w-full" name="specialisation" maxlength="200" th:value="${providerProfile.specialisation}">
+                </label>
+                <label class="text-sm font-medium text-ink">Service mode
+                    <select id="providerServiceMode" class="field mt-1 w-full" name="serviceMode">
+                        <option th:each="mode : ${serviceModes}" th:value="${mode}" th:text="${mode}"
+                                th:selected="${providerProfile.serviceMode == mode}">REMOTE</option>
+                    </select>
+                </label>
+                <fieldset class="sm:col-span-2 grid gap-3 sm:grid-cols-2" data-tz-location data-tz-optional-online>
+                    <legend class="text-sm font-semibold text-ink">In-person location <span class="font-normal text-ink/50">(optional for online-only services)</span></legend>
+                    <label class="text-sm font-medium text-ink">Country
+                        <input class="field mt-1 w-full bg-cream/70" value="Tanzania" readonly>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Region
+                        <select class="field mt-1 w-full" data-tz-region><option value="">Choose a region</option></select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">District / City
+                        <select class="field mt-1 w-full" data-tz-district disabled><option value="">Choose a region first</option></select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Physical address
+                        <input class="field mt-1 w-full" data-tz-address maxlength="100" autocomplete="street-address">
+                    </label>
+                    <input type="hidden" name="location" data-tz-location-value th:value="${providerProfile.location}">
+                </fieldset>
+                <label class="text-sm font-medium text-ink">Languages
+                    <input class="field mt-1 w-full" name="languages" maxlength="200" placeholder="English, Swahili" th:value="${providerProfile.languages}">
+                </label>
+                <label class="text-sm font-medium text-ink">Experience (years)
+                    <input class="field mt-1 w-full" name="experienceYears" type="number" min="0" th:value="${providerProfile.experienceYears}">
+                </label>
+                <label class="text-sm font-medium text-ink">Timezone (IANA)
+                    <input class="field mt-1 w-full" name="timezone" maxlength="60" th:value="${providerProfile.timezone}">
+                </label>
+                <label class="text-sm font-medium text-ink">Response deadline (hours)
+                    <input class="field mt-1 w-full" name="responseDeadlineHours" type="number" min="1" th:value="${providerProfile.responseDeadlineHours}">
+                </label>
+                <label class="text-sm font-medium text-ink">Min lead time (hours)
+                    <input class="field mt-1 w-full" name="minLeadTimeHours" type="number" min="0" th:value="${providerProfile.minLeadTimeHours}">
+                </label>
+                <label class="text-sm font-medium text-ink">Cancellation cutoff (hours)
+                    <input class="field mt-1 w-full" name="cancellationCutoffHours" type="number" min="0" th:value="${providerProfile.cancellationCutoffHours}">
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Biography
+                    <textarea class="field mt-1 w-full" name="biography" rows="3" maxlength="4000" th:text="${providerProfile.biography}"></textarea>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Qualifications
+                    <textarea class="field mt-1 w-full" name="qualifications" rows="3" maxlength="2000" th:text="${providerProfile.qualifications}"></textarea>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Identity details for verification
+                    <textarea class="field mt-1 w-full" name="identityDetails" rows="2" maxlength="2000" th:text="${providerProfile.identityDetails}"></textarea>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Public service description
+                    <textarea class="field mt-1 w-full" name="publicDescription" rows="2" maxlength="2000" th:text="${providerProfile.publicDescription}"></textarea>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Certifications
+                    <textarea class="field mt-1 w-full" name="certifications" rows="2" maxlength="2000" th:text="${providerProfile.certifications}"></textarea>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Cancellation rule
+                    <input class="field mt-1 w-full" name="cancellationRule" maxlength="500" th:value="${providerProfile.cancellationRule}">
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">No-show rule
+                    <input class="field mt-1 w-full" name="noShowRule" maxlength="500" th:value="${providerProfile.noShowRule}">
+                </label>
+                <label class="text-sm font-medium text-ink">No-show restriction (hours)
+                    <input class="field mt-1 w-full" name="noShowRestrictionHours" type="number" min="0" th:value="${providerProfile.noShowRestrictionHours}">
+                </label>
+                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Save profile changes</button>
+            </form>
+        </section>
+
+        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerDocumentsTitle">
+            <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">VERIFICATION EVIDENCE</p>
+            <h2 id="providerDocumentsTitle" class="font-display mt-1 text-2xl text-ink">Verification documents</h2>
+            <p class="mt-1 text-xs text-ink/55">Upload PDF, PNG, or JPEG evidence (max 5 MB). Documents are stored privately and never exposed publicly.</p>
+            <form id="providerDocumentForm" class="mt-4 flex flex-col gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:flex-row sm:items-center">
+                <input id="verificationFileInput" class="field min-w-0 flex-1" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required>
+                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Upload</button>
+            </form>
+            <div id="providerDocumentsList" class="mt-4 space-y-2" aria-live="polite"></div>
+        </section>
+    </div>
+    <script th:src="@{/js/tanzania-location-select.js}" defer></script>
+    <script th:src="@{/js/provider-dashboard.js}" defer></script>
+</main>
+</html>

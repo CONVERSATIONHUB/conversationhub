@@ -5,6 +5,7 @@ import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.SlotRecurrence;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
+import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.SlotRecurrenceRepository;
 import com.example.conversationHub.web.dto.RecurrenceRequest;
 import com.example.conversationHub.web.dto.RecurrenceView;
@@ -16,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -24,17 +26,20 @@ public class SlotRecurrenceService {
 
     private final SlotRecurrenceRepository recurrenceRepository;
     private final AvailabilitySlotRepository slotRepository;
+    private final ProviderBlockedDateRepository blockedDateRepository;
     private final AvailabilityService availabilityService;
     private final CurrentUserService currentUserService;
     private final AuditService auditService;
 
     public SlotRecurrenceService(SlotRecurrenceRepository recurrenceRepository,
                                  AvailabilitySlotRepository slotRepository,
+                                 ProviderBlockedDateRepository blockedDateRepository,
                                  AvailabilityService availabilityService,
                                  CurrentUserService currentUserService,
                                  AuditService auditService) {
         this.recurrenceRepository = recurrenceRepository;
         this.slotRepository = slotRepository;
+        this.blockedDateRepository = blockedDateRepository;
         this.availabilityService = availabilityService;
         this.currentUserService = currentUserService;
         this.auditService = auditService;
@@ -44,6 +49,12 @@ public class SlotRecurrenceService {
         AppUser actor = currentUserService.require(username);
         Provider provider = availabilityService.requireManagedProvider(actor, providerId);
         validate(request);
+        if (recurrenceRepository
+                .existsByProviderIdAndDayOfWeekAndStartTimeLessThanAndEndTimeGreaterThanAndValidFromLessThanEqualAndValidUntilGreaterThanEqual(
+                        providerId, request.dayOfWeek(), request.endTime(), request.startTime(),
+                        request.validUntil(), request.validFrom())) {
+            throw new IllegalArgumentException("Weekly schedule patterns cannot overlap");
+        }
 
         SlotRecurrence recurrence = new SlotRecurrence();
         recurrence.setProvider(provider);
@@ -55,7 +66,12 @@ public class SlotRecurrenceService {
         recurrence.setValidUntil(request.validUntil());
 
         SlotRecurrence saved = recurrenceRepository.save(recurrence);
-        auditService.record(actor, "SLOT_RECURRENCE_CREATED", "SLOT_RECURRENCE", saved.getId());
+        recordAudit(actor, provider, "SLOT_RECURRENCE_CREATED", saved.getId(),
+                Map.of("dayOfWeek", saved.getDayOfWeek(),
+                        "startTime", saved.getStartTime(),
+                        "endTime", saved.getEndTime(),
+                        "validFrom", saved.getValidFrom(),
+                        "validUntil", saved.getValidUntil()));
         return saved.getId();
     }
 
@@ -77,7 +93,10 @@ public class SlotRecurrenceService {
             throw new IllegalArgumentException("Recurrence does not belong to provider");
         }
         recurrenceRepository.delete(recurrence);
-        auditService.record(actor, "SLOT_RECURRENCE_DELETED", "SLOT_RECURRENCE", recurrence.getId());
+        recordAudit(actor, provider, "SLOT_RECURRENCE_DELETED", recurrence.getId(),
+                Map.of("dayOfWeek", recurrence.getDayOfWeek(),
+                        "startTime", recurrence.getStartTime(),
+                        "endTime", recurrence.getEndTime()));
     }
 
     /**
@@ -97,6 +116,9 @@ public class SlotRecurrenceService {
         LocalDateTime now = LocalDateTime.now();
 
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            if (blockedDateRepository.existsByProviderIdAndBlockedDate(providerId, date)) {
+                continue;
+            }
             int dayOfWeek = date.getDayOfWeek().getValue();
             for (SlotRecurrence recurrence : recurrences) {
                 if (!Objects.equals(recurrence.getDayOfWeek(), dayOfWeek)
@@ -111,6 +133,11 @@ public class SlotRecurrenceService {
                                 providerId, start, end)) {
                     continue;
                 }
+                if (slotRepository.existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThan(
+                        providerId, end, start)) {
+                    throw new IllegalArgumentException(
+                            "Generated schedule would overlap an existing availability slot");
+                }
 
                 AvailabilitySlot slot = new AvailabilitySlot();
                 slot.setProvider(provider);
@@ -122,8 +149,14 @@ public class SlotRecurrenceService {
 
                 AvailabilitySlot saved = slotRepository.save(slot);
                 generated.add(saved);
-                auditService.record(actor, "RECURRENCE_SLOTS_GENERATED",
-                        "AVAILABILITY_SLOT", saved.getId());
+                if (provider.getInstitution() == null) {
+                    auditService.record(actor, "RECURRENCE_SLOTS_GENERATED",
+                            "AVAILABILITY_SLOT", saved.getId());
+                } else {
+                    auditService.recordInstitution(actor, provider.getInstitution(),
+                            "RECURRENCE_SLOTS_GENERATED", "AVAILABILITY_SLOT", saved.getId(),
+                            Map.of("providerId", provider.getId(), "startTime", start, "endTime", end));
+                }
             }
         }
         return generated.stream().map(this::toView).toList();
@@ -156,5 +189,15 @@ public class SlotRecurrenceService {
                 slot.getBookedCount(),
                 slot.isBlocked()
         );
+    }
+
+    private void recordAudit(AppUser actor, Provider provider, String action,
+                             Long recurrenceId, Map<String, ?> details) {
+        if (provider.getInstitution() == null) {
+            auditService.record(actor, action, "SLOT_RECURRENCE", recurrenceId);
+        } else {
+            auditService.recordInstitution(actor, provider.getInstitution(), action,
+                    "SLOT_RECURRENCE", recurrenceId, details);
+        }
     }
 }

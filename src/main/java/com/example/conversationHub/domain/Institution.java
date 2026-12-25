@@ -43,6 +43,12 @@ public class Institution {
     @Column(length = 200)
     private String location;
 
+    @Column(length = 100)
+    private String country;
+
+    @Column(length = 100)
+    private String region;
+
     @Column(name = "contact_phone", length = 30)
     private String contactPhone;
 
@@ -54,12 +60,16 @@ public class Institution {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20,
-            columnDefinition = "ENUM('PENDING','APPROVED','SUSPENDED','REJECTED')")
-    private InstitutionStatus status = InstitutionStatus.PENDING;
+            columnDefinition = "ENUM('PENDING','APPROVED','ACTIVE','SUSPENDED','REJECTED')")
+    private InstitutionStatus status = InstitutionStatus.ACTIVE;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "manager_user_id")
     private AppUser manager;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "registered_by_user_id")
+    private AppUser registeredBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -77,7 +87,7 @@ public class Institution {
             updatedAt = now;
         }
         if (status == null) {
-            status = InstitutionStatus.PENDING;
+            status = InstitutionStatus.ACTIVE;
         }
     }
 

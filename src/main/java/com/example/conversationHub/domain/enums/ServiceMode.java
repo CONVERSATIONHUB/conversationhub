@@ -6,8 +6,8 @@ package com.example.conversationHub.domain.enums;
  */
 public enum ServiceMode {
     IN_PERSON("In person"),
-    REMOTE("Remote"),
-    BOTH("In person or remote");
+    REMOTE("Online"),
+    BOTH("In person or online");
 
     private final String label;
 

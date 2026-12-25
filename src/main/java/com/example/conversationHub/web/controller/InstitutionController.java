@@ -2,17 +2,21 @@ package com.example.conversationHub.web.controller;
 
 import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionAuditService;
 import com.example.conversationHub.service.ProviderManagementService;
 import com.example.conversationHub.service.StaffService;
 import com.example.conversationHub.web.dto.ApiResponse;
+import com.example.conversationHub.web.dto.DecisionReasonRequest;
 import com.example.conversationHub.web.dto.AssignProvidersRequest;
 import com.example.conversationHub.web.dto.AssignRoleRequest;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.CreateStaffRequest;
 import com.example.conversationHub.web.dto.InstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleRequest;
+import com.example.conversationHub.web.dto.InstitutionRoleActivationRequest;
 import com.example.conversationHub.web.dto.ProviderUpdateRequest;
 import com.example.conversationHub.web.dto.RolePermissionsRequest;
+import com.example.conversationHub.web.dto.TransferPrimaryManagerRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +25,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,15 +39,18 @@ public class InstitutionController {
     private final ProviderManagementService providerManagementService;
     private final InstitutionService institutionService;
     private final InstitutionRoleService roleService;
+    private final InstitutionAuditService auditService;
 
     public InstitutionController(StaffService staffService,
                                  ProviderManagementService providerManagementService,
                                  InstitutionService institutionService,
-                                 InstitutionRoleService roleService) {
+                                 InstitutionRoleService roleService,
+                                 InstitutionAuditService auditService) {
         this.staffService = staffService;
         this.providerManagementService = providerManagementService;
         this.institutionService = institutionService;
         this.roleService = roleService;
+        this.auditService = auditService;
     }
 
     @PutMapping("/{institutionId}")
@@ -51,6 +59,15 @@ public class InstitutionController {
                                          @Valid @RequestBody InstitutionRequest request) {
         institutionService.updateInstitution(institutionId, authentication.getName(), request);
         return ApiResponse.ok("Institution updated", null);
+    }
+
+    @PutMapping("/{institutionId}/primary-manager")
+    public ApiResponse transferPrimaryManager(@PathVariable Long institutionId,
+                                              Authentication authentication,
+                                              @Valid @RequestBody TransferPrimaryManagerRequest request) {
+        institutionService.transferPrimaryManager(
+                institutionId, request.targetUserId(), authentication.getName());
+        return ApiResponse.ok("Primary Institution Manager transferred", null);
     }
 
     @PostMapping("/{institutionId}/staff")
@@ -122,6 +139,12 @@ public class InstitutionController {
                 providerManagementService.listInstitutionProviders(institutionId, authentication.getName()));
     }
 
+    @GetMapping("/{institutionId}/audit-logs")
+    public ApiResponse auditLogs(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Institution audit log retrieved",
+                auditService.list(institutionId, authentication.getName()));
+    }
+
     @PutMapping("/{institutionId}/providers/{providerId}")
     public ApiResponse updateProvider(@PathVariable Long institutionId,
                                       @PathVariable Long providerId,
@@ -144,9 +167,10 @@ public class InstitutionController {
     @PostMapping("/{institutionId}/providers/{providerId}/reject")
     public ApiResponse rejectProvider(@PathVariable Long institutionId,
                                       @PathVariable Long providerId,
-                                      Authentication authentication) {
+                                      Authentication authentication,
+                                      @Valid @RequestBody DecisionReasonRequest request) {
         providerManagementService.rejectInstitutionalProvider(
-                institutionId, providerId, authentication.getName());
+                institutionId, providerId, authentication.getName(), request.reason());
         return ApiResponse.ok("Institutional provider rejected", null);
     }
 
@@ -158,6 +182,12 @@ public class InstitutionController {
     public ApiResponse roles(@PathVariable Long institutionId, Authentication authentication) {
         return ApiResponse.ok("Institution roles retrieved",
                 roleService.listRoles(institutionId, authentication.getName()));
+    }
+
+    @GetMapping("/{institutionId}/roles/assignable")
+    public ApiResponse assignableRoles(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Assignable institution roles retrieved",
+                roleService.listAssignableRoles(institutionId, authentication.getName()));
     }
 
     @GetMapping("/{institutionId}/permissions")
@@ -200,6 +230,17 @@ public class InstitutionController {
                                   Authentication authentication) {
         roleService.deleteRole(institutionId, roleId, authentication.getName());
         return ApiResponse.ok("Institution role deleted", null);
+    }
+
+    @PatchMapping("/{institutionId}/roles/{roleId}/active")
+    public ApiResponse setRoleActive(@PathVariable Long institutionId,
+                                     @PathVariable Long roleId,
+                                     Authentication authentication,
+                                     @Valid @RequestBody InstitutionRoleActivationRequest request) {
+        roleService.setRoleActive(
+                institutionId, roleId, authentication.getName(), request.active());
+        return ApiResponse.ok(request.active() ? "Institution role activated"
+                : "Institution role deactivated", null);
     }
 
     @PutMapping("/{institutionId}/staff/{userId}/role")

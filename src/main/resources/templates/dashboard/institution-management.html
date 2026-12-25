@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Institution operations - ' + #{app.name}, ~{::#institutionOperations})}">
+<main id="institutionOperations" class="workspace-main py-8 lg:py-10"
+      th:attr="data-institution-id=${institutionId},
+               data-can-manage-profile=${canManageProfile},
+               data-can-manage-staff=${canManageStaff},
+               data-can-manage-roles=${canManageRoles},
+               data-can-view-providers=${canViewProviders},
+               data-can-manage-providers=${canManageProviders},
+               data-can-verify-providers=${canVerifyProviders},
+               data-can-manage-schedules=${canManageSchedules},
+               data-can-view-bookings=${canViewBookings},
+               data-can-manage-appointments=${canManageAppointments},
+               data-can-decide-bookings=${canDecideBookings},
+               data-can-cancel-bookings=${canCancelBookings}">
+    <header class="glass flex flex-col gap-5 rounded-[2rem] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <div>
+            <p class="section-badge">INSTITUTION WORKSPACE</p>
+            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl">Institution operations</h1>
+            <p id="institutionNameHeading" class="mt-2 text-ink/60" th:text="${institutionName}">Institution</p>
+            <p class="mt-2 max-w-2xl text-sm text-ink/60">Manage only the profile, staff, roles, providers, schedules, and appointments allowed by your assigned institution permissions.</p>
+        </div>
+        <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Back to dashboard</a>
+    </header>
+
+    <div id="institutionOpsFeedback" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm font-medium" role="status" aria-live="polite"></div>
+    <div class="mt-6 grid gap-6 xl:grid-cols-2">
+        <section th:if="${canManageProfile}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="institutionProfileTitle">
+            <div class="mb-5">
+                <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">INSTITUTION PROFILE</p>
+                <h2 id="institutionProfileTitle" class="font-display mt-1 text-2xl text-ink">Institution details</h2>
+                <p class="mt-1 text-sm text-ink/55">Keep your institution's public details and business contact information up to date.</p>
+            </div>
+            <form id="institutionProfileForm" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label class="text-sm font-medium text-ink">Institution name
+                    <input class="field mt-1 w-full" name="name" required maxlength="200" th:value="${institutionDetails.name}">
+                </label>
+                <label class="text-sm font-medium text-ink">Type
+                    <select class="field mt-1 w-full" name="type" required>
+                        <option th:each="t : ${institutionTypes}" th:value="${t}" th:text="${t}"
+                                th:selected="${institutionDetails.type == t}">TYPE</option>
+                    </select>
+                </label>
+                <label class="text-sm font-medium text-ink">Location
+                    <input class="field mt-1 w-full" name="location" maxlength="200" th:value="${institutionDetails.location}">
+                </label>
+                <label class="text-sm font-medium text-ink">Contact phone
+                    <input class="field mt-1 w-full" name="contactPhone" maxlength="30" th:value="${institutionDetails.contactPhone}">
+                </label>
+                <label class="text-sm font-medium text-ink">Contact email
+                    <input class="field mt-1 w-full" name="contactEmail" type="email" maxlength="150" th:value="${institutionDetails.contactEmail}">
+                </label>
+                <label class="text-sm font-medium text-ink">Contact address
+                    <input class="field mt-1 w-full" name="contactAddress" maxlength="255" th:value="${institutionDetails.contactAddress}">
+                </label>
+                <div class="flex items-end sm:col-span-2 lg:col-span-3">
+                    <button class="btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold" type="submit">Save institution profile</button>
+                </div>
+            </form>
+        </section>
+
+        <section th:if="${canManageStaff}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionStaffTitle">
+            <div class="mb-5 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PEOPLE</p>
+                    <h2 id="institutionStaffTitle" class="font-display mt-1 text-2xl text-ink">Staff</h2>
+                </div>
+                <button id="refreshStaff" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <form id="createStaffForm" class="grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink">Full name
+                    <input class="field mt-1 w-full" name="name" required maxlength="150" autocomplete="name">
+                </label>
+                <label class="text-sm font-medium text-ink">Phone
+                    <input class="field mt-1 w-full" name="phone" required maxlength="30" autocomplete="tel">
+                </label>
+                <label class="text-sm font-medium text-ink">Email <span class="text-ink/45">(optional)</span>
+                    <input class="field mt-1 w-full" name="email" type="email" maxlength="150" autocomplete="email">
+                </label>
+                <label class="text-sm font-medium text-ink">Language
+                    <select class="field mt-1 w-full" name="languageCode" required>
+                        <option value="EN">English</option>
+                        <option value="SW">Kiswahili</option>
+                    </select>
+                </label>
+                <label class="text-sm font-medium text-ink sm:col-span-2">Initial institution role
+                    <select id="newStaffRole" class="field mt-1 w-full" name="roleId">
+                        <option value="">Default Officer</option>
+                    </select>
+                </label>
+                <p class="text-xs leading-relaxed text-ink/55 sm:col-span-2">A generated temporary password is sent through the configured notification channel. It is never shown on this page. New staff must change it at first sign-in.</p>
+                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Add staff member</button>
+            </form>
+            <div id="staffList" class="mt-4 space-y-3" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${canManageRoles}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionRolesTitle">
+            <div class="mb-5 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">ACCESS CONTROL</p>
+                    <h2 id="institutionRolesTitle" class="font-display mt-1 text-2xl text-ink">Roles and permissions</h2>
+                </div>
+                <button id="refreshRoles" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <form id="createRoleForm" class="space-y-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4">
+                <label class="block text-sm font-medium text-ink">Role name
+                    <input class="field mt-1 w-full" name="name" required maxlength="80">
+                </label>
+                <label class="block text-sm font-medium text-ink">Description
+                    <input class="field mt-1 w-full" name="description" maxlength="255">
+                </label>
+                <fieldset>
+                    <legend class="mb-2 text-sm font-semibold text-ink">Grant permissions</legend>
+                    <div id="permissionChoices" class="grid gap-2 sm:grid-cols-2"></div>
+                </fieldset>
+                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Create role</button>
+            </form>
+            <div id="roleList" class="mt-4 space-y-3" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${canViewProviders or canManageProviders or canVerifyProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProvidersTitle">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROVIDERS</p>
+                    <h2 id="institutionProvidersTitle" class="font-display mt-1 text-2xl text-ink"
+                        th:text="${canManageProviders or canVerifyProviders} ? 'Institutional providers' : 'Providers in your scope'">Institutional providers</h2>
+                </div>
+                <button id="refreshProviders" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <p class="text-sm text-ink/60">Manage institutional providers separately from operational staff. Profile changes to verified fields wait for re-verification before updating the published snapshot.</p>
+
+            <details th:if="${canManageProviders}" class="mt-4 rounded-2xl border border-brand/15 bg-brand/[.04] p-4">
+                <summary class="cursor-pointer text-sm font-semibold text-brand">Add institutional provider</summary>
+                <form id="createProviderForm" class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-ink">Full name
+                        <input class="field mt-1 w-full" name="name" required maxlength="150">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Phone
+                        <input class="field mt-1 w-full" name="phone" required maxlength="30">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Email <span class="text-ink/45">(optional)</span>
+                        <input class="field mt-1 w-full" name="email" type="email" maxlength="150">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Initial password
+                        <input class="field mt-1 w-full" name="password" type="password" minlength="8" maxlength="100" required autocomplete="new-password">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Language
+                        <select class="field mt-1 w-full" name="languageCode" required>
+                            <option th:each="lang : ${languages}" th:value="${lang}" th:text="${lang}">EN</option>
+                        </select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Service
+                        <select class="field mt-1 w-full" name="serviceId" required>
+                            <option value="">Choose service</option>
+                            <option th:each="service : ${institutionalServices}" th:value="${service.id}"
+                                    th:text="${service.serviceType + ' (' + service.category + ')'}">Service</option>
+                        </select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Specialisation
+                        <input class="field mt-1 w-full" name="specialisation" maxlength="200">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Service mode
+                        <select class="field mt-1 w-full" name="serviceMode" required>
+                            <option th:each="mode : ${serviceModes}" th:value="${mode}" th:text="${mode}">IN_PERSON</option>
+                        </select>
+                    </label>
+                    <fieldset class="sm:col-span-2 grid gap-3 sm:grid-cols-3" data-tz-location>
+                        <legend class="text-sm font-semibold text-ink">Provider location</legend>
+                        <label class="text-sm font-medium text-ink">Country
+                            <input class="field mt-1 w-full bg-cream/70" value="Tanzania" readonly>
+                        </label>
+                        <label class="text-sm font-medium text-ink">Region <span class="text-red-600">*</span>
+                            <select class="field mt-1 w-full" data-tz-region required><option value="">Choose a region</option></select>
+                        </label>
+                        <label class="text-sm font-medium text-ink">District / City <span class="text-red-600">*</span>
+                            <select class="field mt-1 w-full" data-tz-district required disabled><option value="">Choose a region first</option></select>
+                        </label>
+                        <input type="hidden" name="location" data-tz-location-value>
+                    </fieldset>
+                    <label class="text-sm font-medium text-ink">Response deadline (hours)
+                        <input class="field mt-1 w-full" name="responseDeadlineHours" type="number" min="1" value="48" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Min lead time (hours)
+                        <input class="field mt-1 w-full" name="minLeadTimeHours" type="number" min="0" value="0">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Cancellation cutoff (hours)
+                        <input class="field mt-1 w-full" name="cancellationCutoffHours" type="number" min="0" value="24">
+                    </label>
+                    <label class="text-sm font-medium text-ink sm:col-span-2">Cancellation rule
+                        <input class="field mt-1 w-full" name="cancellationRule" required maxlength="500" value="Cancel before the appointment cutoff.">
+                    </label>
+                    <label class="text-sm font-medium text-ink">No-show restriction (hours)
+                        <input class="field mt-1 w-full" name="noShowRestrictionHours" type="number" min="0" value="24">
+                    </label>
+                    <label class="text-sm font-medium text-ink">Document reference
+                        <input class="field mt-1 w-full" name="documentReference" maxlength="500">
+                    </label>
+                    <label class="text-sm font-medium text-ink sm:col-span-2">No-show rule
+                        <input class="field mt-1 w-full" name="noShowRule" maxlength="500">
+                    </label>
+                    <label class="text-sm font-medium text-ink sm:col-span-2">Identity details
+                        <textarea class="field mt-1 w-full" name="identityDetails" rows="2" maxlength="2000"></textarea>
+                    </label>
+                    <label class="text-sm font-medium text-ink sm:col-span-2">Qualifications
+                        <textarea class="field mt-1 w-full" name="qualifications" rows="2" maxlength="2000"></textarea>
+                    </label>
+                    <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Create provider</button>
+                </form>
+            </details>
+
+            <div id="providerList" class="mt-4 space-y-3" aria-live="polite">
+                <article th:each="provider : ${institutionProviders}" class="rounded-2xl border border-ink/10 bg-cream/60 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-semibold text-ink" th:text="${provider.name}">Provider</h3>
+                            <p class="text-sm text-ink/55" th:text="${provider.category != null ? provider.category : provider.serviceType}">Service</p>
+                        </div>
+                        <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand" th:text="${provider.published ? 'Published' : 'Not published'}">Status</span>
+                    </div>
+                </article>
+                <p th:if="${institutionProviders == null or #lists.isEmpty(institutionProviders)}" class="rounded-xl bg-cream/70 p-4 text-sm text-ink/55">No providers are available in your permitted provider scope.</p>
+            </div>
+            <template id="institutionProviderOptions">
+                <option th:each="provider : ${institutionProviders}" th:value="${provider.id}"
+                        th:text="${provider.name + ' · ' + (provider.category != null ? provider.category : provider.serviceType)}"></option>
+            </template>
+            <template id="serviceModeOptions">
+                <option th:each="mode : ${serviceModes}" th:value="${mode}" th:text="${mode}"></option>
+            </template>
+        </section>
+
+        <section th:if="${canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="scheduleTitle">
+            <div class="mb-5 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">AVAILABILITY</p>
+                    <h2 id="scheduleTitle" class="font-display mt-1 text-2xl text-ink">Provider schedules</h2>
+                </div>
+                <button id="refreshSchedules" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <label class="block text-sm font-medium text-ink">Provider
+                <select id="scheduleProvider" class="field mt-1 w-full" required>
+                    <option value="">Choose provider</option>
+                    <option th:each="provider : ${institutionProviders}" th:value="${provider.id}" th:text="${provider.name}"></option>
+                </select>
+            </label>
+            <form id="createSlotForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink">Starts
+                    <input class="field mt-1 w-full" name="startTime" type="datetime-local" required>
+                </label>
+                <label class="text-sm font-medium text-ink">Ends
+                    <input class="field mt-1 w-full" name="endTime" type="datetime-local" required>
+                </label>
+                <label class="text-sm font-medium text-ink">Capacity
+                    <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
+                </label>
+                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Add availability</button>
+            </form>
+            <div id="scheduleList" class="mt-4 space-y-3"></div>
+            <details class="mt-5 rounded-2xl border border-ink/10 p-4">
+                <summary class="cursor-pointer font-semibold text-ink">Create a recurring schedule</summary>
+                <form id="createRecurrenceForm" class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-ink">Day
+                        <select class="field mt-1 w-full" name="dayOfWeek" required>
+                            <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+                            <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
+                        </select>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Capacity
+                        <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Start time
+                        <input class="field mt-1 w-full" name="startTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">End time
+                        <input class="field mt-1 w-full" name="endTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Valid from
+                        <input class="field mt-1 w-full" name="validFrom" type="date" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Valid until
+                        <input class="field mt-1 w-full" name="validUntil" type="date" required>
+                    </label>
+                    <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Save recurring schedule</button>
+                </form>
+                <form id="generateRecurrenceForm" class="mt-4 grid gap-3 sm:grid-cols-3">
+                    <label class="text-sm font-medium text-ink">Generate from
+                        <input class="field mt-1 w-full" name="from" type="date" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink">Generate through
+                        <input class="field mt-1 w-full" name="to" type="date" required>
+                    </label>
+                    <button class="btn-soft self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Generate slots</button>
+                </form>
+            </details>
+        </section>
+
+        <section th:if="${canViewBookings or canManageAppointments}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="appointmentsTitle">
+            <div class="mb-5 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">APPOINTMENTS</p>
+                    <h2 id="appointmentsTitle" class="font-display mt-1 text-2xl text-ink">Institution appointments</h2>
+                </div>
+                <button id="refreshBookings" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <div id="institutionBookings" th:if="${canViewBookings}" class="space-y-3" aria-live="polite"></div>
+            <div th:if="${canCancelBookings}" class="mt-6 border-t border-ink/10 pt-5">
+                <h3 class="font-display text-xl text-ink">Pending reschedule requests</h3>
+                <div id="rescheduleRequests" class="mt-3 space-y-3" aria-live="polite"></div>
+            </div>
+        </section>
+
+        <section th:if="${canViewReports}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="institutionReportsTitle">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">OVERVIEW</p>
+                    <h2 id="institutionReportsTitle" class="font-display mt-1 text-2xl text-ink">Institution reports</h2>
+                    <p class="mt-1 text-sm text-ink/55">Aggregate appointment statistics for this institution.</p>
+                </div>
+                <a th:if="${ui.hasPermission('REPORT_EXPORT')}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold"
+                   th:href="@{'/api/institutions/' + ${institutionId} + '/reports/bookings.csv'}">Download CSV</a>
+            </div>
+            <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <article class="rounded-2xl border border-brand/15 bg-brand/[.04] p-4"><p class="text-xs text-ink/55">Requests</p><strong class="font-display mt-1 block text-3xl text-brand" th:text="${institutionStats.requestCount}">0</strong></article>
+                <article class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4"><p class="text-xs text-ink/55">Approved</p><strong class="font-display mt-1 block text-3xl text-emerald-700" th:text="${institutionStats.approvalCount}">0</strong></article>
+                <article class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4"><p class="text-xs text-ink/55">Pending</p><strong class="font-display mt-1 block text-3xl text-amber-700" th:text="${institutionStats.pendingCount}">0</strong></article>
+                <article class="rounded-2xl border border-ink/10 bg-cream/60 p-4"><p class="text-xs text-ink/55">No-show</p><strong class="font-display mt-1 block text-3xl text-ink" th:text="${institutionStats.noShowCount}">0</strong></article>
+            </div>
+        </section>
+
+        <section th:if="${canViewAudit}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="institutionAuditTitle">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">ACCOUNTABILITY</p>
+                    <h2 id="institutionAuditTitle" class="font-display mt-1 text-2xl text-ink">Institution audit log</h2>
+                </div>
+                <button id="refreshInstitutionAudit" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
+            </div>
+            <div id="institutionAuditList" class="space-y-2" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${isPrimaryManager and !#lists.isEmpty(institutionManagers)}" class="brand-panel rounded-[2rem] p-6 text-white shadow-soft xl:col-span-2" aria-labelledby="primaryManagerTitle">
+            <p class="text-xs font-bold uppercase tracking-[.18em] text-white/65">ACCOUNTABILITY</p>
+            <h2 id="primaryManagerTitle" class="font-display mt-1 text-2xl">Transfer Primary Manager</h2>
+            <p class="mt-2 text-sm text-white/70">This transfers primary institution authority to another active Manager.</p>
+            <form th:action="@{'/dashboard/institutions/' + ${institutionId} + '/primary-manager'}" method="post" class="mt-4 flex flex-col gap-3 sm:flex-row">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <select name="targetUserId" class="field min-w-0 flex-1" required>
+                    <option value="">Select an active Manager</option>
+                    <option th:each="manager : ${institutionManagers}" th:value="${manager.id}" th:text="${manager.name}"></option>
+                </select>
+                <button type="submit" class="rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-brand hover:bg-white/90">Transfer authority</button>
+            </form>
+        </section>
+    </div>
+    <script th:src="@{/js/tanzania-location-select.js}" defer></script>
+    <script th:src="@{/js/institution-management.js}" defer></script>
+</main>
+</html>

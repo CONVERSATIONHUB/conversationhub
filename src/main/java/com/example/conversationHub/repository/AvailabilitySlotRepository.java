@@ -25,4 +25,10 @@ public interface AvailabilitySlotRepository extends JpaRepository<AvailabilitySl
 
     boolean existsByProviderIdAndStartTimeAndEndTime(
             Long providerId, LocalDateTime startTime, LocalDateTime endTime);
+
+    boolean existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThan(
+            Long providerId, LocalDateTime endTime, LocalDateTime startTime);
+
+    boolean existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThanAndIdNot(
+            Long providerId, LocalDateTime endTime, LocalDateTime startTime, Long excludedSlotId);
 }

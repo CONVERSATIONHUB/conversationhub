@@ -19,15 +19,14 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Links a global account to one institution with exactly one institution role. A person can
- * hold different memberships (and therefore different roles) in different institutions
- * (FR-2.3, FR-2.10).
+ * Links a global account to one institution with exactly one institution role. The global
+ * user uniqueness constraint prevents a staff account from joining multiple institutions.
  */
 @Entity
 @Table(name = "institution_membership",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_institution_membership_user",
-                columnNames = {"institution_id", "user_id"}))
+                name = "uk_institution_membership_user_global",
+                columnNames = {"user_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

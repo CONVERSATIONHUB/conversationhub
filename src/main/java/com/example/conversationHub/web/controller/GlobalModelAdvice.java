@@ -1,12 +1,29 @@
 package com.example.conversationHub.web.controller;
 
+import com.example.conversationHub.service.WebRoleVisibilityService;
+import com.example.conversationHub.web.dto.RoleVisibilityView;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @ControllerAdvice
 public class GlobalModelAdvice {
+
+    private final WebRoleVisibilityService roleVisibilityService;
+
+    public GlobalModelAdvice(WebRoleVisibilityService roleVisibilityService) {
+        this.roleVisibilityService = roleVisibilityService;
+    }
+
+    @ModelAttribute("ui")
+    public RoleVisibilityView ui(Authentication authentication, HttpServletRequest request) {
+        if (authentication == null || request.getRequestURI().startsWith("/api/")) {
+            return RoleVisibilityView.none();
+        }
+        return roleVisibilityService.forUsername(authentication.getName());
+    }
 
     @ModelAttribute("currentPath")
     public String currentPath(HttpServletRequest request) {

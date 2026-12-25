@@ -10,7 +10,10 @@ import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.InstitutionType;
+import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.LanguageCode;
+import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
+import com.example.conversationHub.domain.enums.ProviderRegistrationSource;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.repository.AppUserRepository;
@@ -20,11 +23,14 @@ import com.example.conversationHub.repository.LanguagePreferenceRepository;
 import com.example.conversationHub.repository.NotificationRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
+import com.example.conversationHub.repository.VerificationRecordRepository;
 import com.example.conversationHub.security.UserDetailsServiceImpl;
 import com.example.conversationHub.service.AvailabilityService;
+import com.example.conversationHub.service.AccountService;
 import com.example.conversationHub.service.BookingService;
 import com.example.conversationHub.service.IdentityService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.ProviderManagementService;
 import com.example.conversationHub.service.ProviderProfileService;
 import com.example.conversationHub.service.PublicCatalogService;
@@ -50,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -59,6 +66,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,6 +81,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestIdentityConfiguration.class)
 @Transactional
 class SrsBackendWorkflowTest {
 
@@ -80,12 +89,15 @@ class SrsBackendWorkflowTest {
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
     @Autowired private InstitutionService institutionService;
+    @Autowired private InstitutionRoleService institutionRoleService;
     @Autowired private StaffService staffService;
+    @Autowired private AccountService accountService;
     @Autowired private ProviderManagementService providerManagementService;
     @Autowired private ProviderProfileService providerProfileService;
     @Autowired private AvailabilityService availabilityService;
     @Autowired private SeekerRegistrationService seekerRegistrationService;
     @Autowired private IdentityService identityService;
+    @Autowired private TestIdentityConfiguration.RecordingIdentityNotificationService notifications;
     @Autowired private BookingService bookingService;
     @Autowired private PublicCatalogService publicCatalogService;
     @Autowired private ReportingService reportingService;
@@ -93,6 +105,7 @@ class SrsBackendWorkflowTest {
     @Autowired private UserDetailsServiceImpl userDetailsService;
     @Autowired private AppUserRepository userRepository;
     @Autowired private ProviderRepository providerRepository;
+    @Autowired private VerificationRecordRepository verificationRecordRepository;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private AvailabilitySlotRepository slotRepository;
     @Autowired private NotificationRepository notificationRepository;
@@ -107,9 +120,10 @@ class SrsBackendWorkflowTest {
         String officerPhone = phone();
         Long institutionId = registerAndApproveInstitution(managerPhone);
         Long officerId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Officer", officerPhone, null, "Pass12345!",
+                new CreateStaffRequest("Officer", officerPhone, null,
                         LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
+        accountService.completeRequiredPasswordChange(officerPhone, "Pass12345!");
 
         mockMvc.perform(get("/api/public/services")).andExpect(status().isOk());
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports"))
@@ -139,19 +153,21 @@ class SrsBackendWorkflowTest {
         assertThat(user.isConsentGiven()).isTrue();
         assertThat(userDetailsService.loadUserByUsername(phone).isEnabled()).isFalse();
 
-        String wrongCode = registration.code().equals("000000") ? "111111" : "000000";
+        String verificationCode = notifications.verificationCode(registration.challengeId());
+        String wrongCode = verificationCode.equals("000000") ? "111111" : "000000";
         assertThatThrownBy(() -> identityService.verifyChallenge(registration.challengeId(), wrongCode))
                 .isInstanceOf(IllegalArgumentException.class);
-        identityService.verifyChallenge(registration.challengeId(), registration.code());
+        identityService.verifyChallenge(registration.challengeId(), verificationCode);
         assertThat(userRepository.findById(user.getId()).orElseThrow().isVerified()).isTrue();
-        assertThatThrownBy(() -> identityService.verifyChallenge(registration.challengeId(), registration.code()))
+        assertThatThrownBy(() -> identityService.verifyChallenge(registration.challengeId(), verificationCode))
                 .isInstanceOf(IllegalArgumentException.class); // a challenge is single-use
 
-        var reset = identityService.forgotPassword(phone);
-        identityService.resetPassword(reset.token(), "NewPass123!");
+        identityService.forgotPassword(phone);
+        String resetToken = notifications.resetToken(phone);
+        identityService.resetPassword(resetToken, "NewPass123!");
         assertThat(passwordEncoder.matches("NewPass123!",
                 userRepository.findById(user.getId()).orElseThrow().getPasswordHash())).isTrue();
-        assertThatThrownBy(() -> identityService.resetPassword(reset.token(), "Again123!"))
+        assertThatThrownBy(() -> identityService.resetPassword(resetToken, "Again123!"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -168,7 +184,8 @@ class SrsBackendWorkflowTest {
         String newPhone = phone();
         var challenge = identityService.requestContactChange(phone, newPhone, null);
         assertThat(userRepository.findByPhone(phone).orElseThrow().getPhone()).isEqualTo(phone);
-        identityService.verifyContactChange(phone, challenge.challengeId(), challenge.code());
+        identityService.verifyContactChange(phone, challenge.challengeId(),
+                notifications.verificationCode(challenge.challengeId()));
         assertThat(userRepository.findByPhone(newPhone)).isPresent();
         assertThatThrownBy(() -> identityService.requestContactChange(newPhone, ADMIN, null))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -181,7 +198,7 @@ class SrsBackendWorkflowTest {
         String officerPhone = phone();
         Long institutionId = registerAndApproveInstitution(managerPhone);
         Long officerId = staffService.createStaff(institutionId, managerPhone,
-                new CreateStaffRequest("Officer", officerPhone, null, "Pass12345!",
+                new CreateStaffRequest("Officer", officerPhone, null,
                         LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
 
@@ -218,6 +235,15 @@ class SrsBackendWorkflowTest {
                 slot(LocalDateTime.now().plusDays(3), 1));
         Long rescheduleId = bookingService.requestReschedule(bookingId, seekerPhone,
                 com.example.conversationHub.web.dto.RescheduleRequestDto.request(newSlotId, "Earlier day"));
+        Long officerRoleId = staffService.listStaff(institutionId, managerPhone).stream()
+                .filter(staff -> staff.id().equals(officerId))
+                .findFirst().orElseThrow().roleId();
+        institutionRoleService.updateRolePermissions(institutionId, officerRoleId, managerPhone,
+                Set.of(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED,
+                        InstitutionPermission.BOOKING_CANCEL));
+        assertThat(bookingService.pendingReschedules(officerPhone))
+                .extracting(com.example.conversationHub.web.dto.RescheduleRequestDto::id)
+                .containsExactly(rescheduleId);
         bookingService.approveReschedule(rescheduleId, officerPhone, null);
         Booking rescheduled = bookingRepository.findById(bookingId).orElseThrow();
         assertThat(rescheduled.getSlot().getId()).isEqualTo(newSlotId);
@@ -236,7 +262,8 @@ class SrsBackendWorkflowTest {
         assertThat(stats.approvalCount()).isGreaterThanOrEqualTo(1);
         assertThat(stats.requestCount()).isEqualTo(2);
         assertThat(reportingService.platformStats(ADMIN).bookingCount()).isGreaterThanOrEqualTo(2);
-        assertThat(reportingService.platformBookingsCsv(ADMIN)).contains(seekerPhone);
+        assertThat(reportingService.platformAggregateCsv(ADMIN))
+                .contains("bookings").doesNotContain(seekerPhone);
     }
 
     @Test
@@ -247,8 +274,7 @@ class SrsBackendWorkflowTest {
         String providerPhone = phone();
         Long providerId = providerManagementService.registerIndependentProvider(
                 independentProviderRequest(providerPhone, service.getId(), 24));
-        providerManagementService.verifyIndependentProvider(providerId, ADMIN);
-        Provider provider = providerRepository.findById(providerId).orElseThrow();
+        Provider provider = markIndependentProviderVerified(providerId);
         assertThat(provider.isPublished()).isTrue();
         assertThat(provider.getIdentityDetails()).isNotBlank();
 
@@ -280,9 +306,42 @@ class SrsBackendWorkflowTest {
         Provider reloaded = providerRepository.findById(providerId).orElseThrow();
         assertThat(reloaded.getName()).isEqualTo("Counsellor"); // published snapshot unchanged
         assertThat(reloaded.isPendingReverification()).isTrue();
-        providerManagementService.verifyIndependentProvider(providerId, ADMIN);
+        assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(providerId, ADMIN))
+                .isInstanceOf(ForbiddenException.class);
         assertThat(providerRepository.findById(providerId).orElseThrow().getName())
-                .isEqualTo("Renamed Counsellor");
+                .isEqualTo("Counsellor");
+    }
+
+    @Test
+    void adminProviderRegistrationTracksAttributionAndLifecycleDecisions() {
+        ServiceEntity service = serviceRepository
+                .findByCategoryAndServiceType(ServiceCategory.COUNSELLING_COMFORTING, "Counselling")
+                .orElseThrow();
+        String providerPhone = phone();
+        var registration = providerManagementService.registerIndependentProviderByAdmin(
+                new com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest(
+                        "Admin Provider", providerPhone, email(), LanguageCode.EN,
+                        ServiceCategory.COUNSELLING_COMFORTING), ADMIN);
+        Long providerId = providerRepository.findByUserId(userRepository.findByPhone(providerPhone).orElseThrow().getId())
+                .orElseThrow().getId();
+        Provider pending = providerRepository.findById(providerId).orElseThrow();
+
+        assertThat(pending.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.MAIN_ADMIN);
+        assertThat(pending.getRegisteredBy().getPhone()).isEqualTo(ADMIN);
+        assertThat(pending.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.PENDING);
+        assertThat(pending.isActive()).isFalse();
+        assertThat(registration.temporaryPassword()).isNotBlank();
+        assertThat(pending.getUser().isMustChangePassword()).isTrue();
+        assertThat(pending.getVerificationStatus()).isEqualTo(com.example.conversationHub.domain.enums.VerificationStatus.PENDING);
+        assertThat(pending.getQualifications()).isNull();
+        assertThat(pending.getIdentityDetails()).isNull();
+        assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(providerId, ADMIN, "Credentials reviewed"))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> providerManagementService.rejectIndependentProvider(providerId, ADMIN, "Reason"))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> providerManagementService.changeIndependentProviderLifecycle(
+                providerId, ProviderLifecycleStatus.SUSPENDED, "Policy review", ADMIN))
+                .isInstanceOf(ForbiddenException.class);
     }
 
     @Test
@@ -338,7 +397,7 @@ class SrsBackendWorkflowTest {
         assertThat(publicCatalogService.listServices(null)).isNotEmpty();
         assertThat(publicCatalogService.listVerifiedProviders(null)).isEmpty();
         RegisterInstitutionRequest guestRequest = new RegisterInstitutionRequest(institutionRequest(),
-                "Guest Manager", phone(), email(), "Pass12345!", LanguageCode.EN);
+                "Guest Manager", phone(), email(), LanguageCode.EN);
         assertThatThrownBy(() -> institutionService.registerInstitution(
                 guestRequest, registerVerifiedSeeker()))
                 .isInstanceOf(ForbiddenException.class);
@@ -346,11 +405,25 @@ class SrsBackendWorkflowTest {
                 .isInstanceOf(ForbiddenException.class);
     }
 
+    private Provider markIndependentProviderVerified(Long providerId) {
+        Provider provider = providerRepository.findById(providerId).orElseThrow();
+        provider.setVerificationStatus(com.example.conversationHub.domain.enums.VerificationStatus.VERIFIED);
+        provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
+        provider.setActive(true);
+        provider.setPublished(true);
+        provider.getUser().setVerified(true);
+        userRepository.save(provider.getUser());
+        return providerRepository.save(provider);
+    }
+
     private Long registerAndApproveInstitution(String managerPhone) {
         Long id = institutionService.registerInstitution(
                 new RegisterInstitutionRequest(institutionRequest(), "Manager", managerPhone,
-                        email(), "Pass12345!", LanguageCode.EN), ADMIN);
-        institutionService.approve(id, ADMIN);
+                        email(), LanguageCode.EN), ADMIN);
+        assertThat(institutionService.listAllForAdmin(ADMIN).stream()
+                .filter(institution -> institution.id().equals(id))
+                .findFirst().orElseThrow().status())
+                .isEqualTo(com.example.conversationHub.domain.enums.InstitutionStatus.ACTIVE);
         return id;
     }
 
@@ -379,8 +452,9 @@ class SrsBackendWorkflowTest {
     }
 
     private InstitutionRequest institutionRequest() {
-        return new InstitutionRequest("Test Institution", InstitutionType.GOVERNMENT, "Dar es Salaam",
-                phone(), email(), "Sample address");
+        return new InstitutionRequest("Test Institution", InstitutionType.GOVERNMENT, "Ilala",
+                "Tanzania", "Dar es Salaam", phone(), email(), "Sample address",
+                Set.of(ServiceCategory.INSTITUTIONAL));
     }
 
     private SlotRequest slot(LocalDateTime start, int capacity) {
@@ -392,7 +466,8 @@ class SrsBackendWorkflowTest {
         AuthRegistrationResponse registration = seekerRegistrationService.registerWithVerification(
                 new RegisterSeekerRequest("Seeker", phone, email(), "Pass12345!",
                         LanguageCode.EN, true));
-        identityService.verifyChallenge(registration.challengeId(), registration.code());
+        identityService.verifyChallenge(registration.challengeId(),
+                notifications.verificationCode(registration.challengeId()));
         return phone;
     }
 
