@@ -19,6 +19,7 @@ public record ManagedProviderView(
         boolean pendingReverification,
         String location,
         Integer minLeadTimeHours,
-        Integer cancellationCutoffHours
+        Integer cancellationCutoffHours,
+        boolean active
 ) {
 }

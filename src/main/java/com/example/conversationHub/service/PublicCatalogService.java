@@ -97,7 +97,8 @@ public class PublicCatalogService {
         if (providerFiltersPresent) {
             visibleServiceIds = publiclyVisibleProviders().stream()
                     .filter(provider -> institutionId == null
-                            || provider.getInstitution() != null
+                            ? provider.getInstitution() == null
+                            : provider.getInstitution() != null
                             && Objects.equals(provider.getInstitution().getId(), institutionId))
                     .filter(provider -> providerId == null
                             || Objects.equals(provider.getId(), providerId))
@@ -141,7 +142,8 @@ public class PublicCatalogService {
                 .filter(provider -> category == null || provider.getService() != null
                         && provider.getService().getCategory() == category)
                 .filter(provider -> institutionId == null
-                        || provider.getInstitution() != null
+                        ? provider.getInstitution() == null
+                        : provider.getInstitution() != null
                         && Objects.equals(provider.getInstitution().getId(), institutionId))
                 .filter(provider -> providerId == null
                         || Objects.equals(provider.getId(), providerId))
@@ -161,6 +163,21 @@ public class PublicCatalogService {
         if (!isPubliclyVisible(provider)) {
             throw new IllegalArgumentException("Provider is not available");
         }
+        return toProviderDetailView(provider);
+    }
+
+    @Transactional(readOnly = true)
+    public ProviderDetailView getProviderDetail(Long providerId, Long selectedInstitutionId) {
+        Provider provider = providerRepository.findById(providerId)
+                .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (!isPubliclyVisible(provider)) {
+            throw new IllegalArgumentException("Provider is not available");
+        }
+        requireInstitutionSelection(provider, selectedInstitutionId);
+        return toProviderDetailView(provider);
+    }
+
+    private ProviderDetailView toProviderDetailView(Provider provider) {
         int availableSlots = countAvailableSlots(provider);
         ServiceEntity service = provider.getService();
         List<ProviderOfferingView> offerings = offeringRepository
@@ -209,6 +226,22 @@ public class PublicCatalogService {
         if (!isPubliclyVisible(provider)) {
             throw new IllegalArgumentException("Provider is not available for bookings");
         }
+
+        return availableSlots(providerId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SlotView> listAvailableSlots(Long providerId, Long selectedInstitutionId) {
+        Provider provider = providerRepository.findById(providerId)
+                .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (!isPubliclyVisible(provider)) {
+            throw new IllegalArgumentException("Provider is not available for bookings");
+        }
+        requireInstitutionSelection(provider, selectedInstitutionId);
+        return availableSlots(providerId);
+    }
+
+    private List<SlotView> availableSlots(Long providerId) {
 
         LocalDateTime now = LocalDateTime.now();
         return slotRepository
@@ -524,7 +557,9 @@ public class PublicCatalogService {
 
         List<SearchProviderView> providerResults = visibleProviders.stream()
                 .filter(p -> category == null || (p.getService() != null && p.getService().getCategory() == category))
-                .filter(p -> institutionId == null || (p.getInstitution() != null && Objects.equals(p.getInstitution().getId(), institutionId)))
+                .filter(p -> institutionId == null
+                        ? p.getInstitution() == null
+                        : p.getInstitution() != null && Objects.equals(p.getInstitution().getId(), institutionId))
                 .filter(p -> loc.isEmpty() || matchesLocation(p, loc))
                 .filter(p -> spec.isEmpty() || containsIgnoreCase(p.getSpecialisation(), spec)
                         || (p.getService() != null && containsIgnoreCase(p.getService().getServiceType(), spec)))
@@ -565,7 +600,11 @@ public class PublicCatalogService {
                 .filter(i -> query.isEmpty() || containsIgnoreCase(i.getName(), query)
                         || containsIgnoreCase(i.getLocation(), query)
                         || (i.getType() != null && containsIgnoreCase(i.getType().name(), query)))
-                .filter(i -> category == null || providerResults.stream().anyMatch(p -> Objects.equals(p.institutionId(), i.getId())))
+                .filter(i -> category == null || visibleProviders.stream().anyMatch(provider ->
+                        provider.getInstitution() != null
+                                && Objects.equals(provider.getInstitution().getId(), i.getId())
+                                && provider.getService() != null
+                                && provider.getService().getCategory() == category))
                 .map(this::toInstitutionView)
                 .sorted(java.util.Comparator.comparing(InstitutionView::name, java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
@@ -577,6 +616,13 @@ public class PublicCatalogService {
 
         int total = serviceResults.size() + providerResults.size() + institutionResults.size();
         return new SearchResultsView(serviceResults, providerResults, institutionResults, institutionOptions, total);
+    }
+
+    private void requireInstitutionSelection(Provider provider, Long selectedInstitutionId) {
+        if (provider.getInstitution() != null
+                && !Objects.equals(provider.getInstitution().getId(), selectedInstitutionId)) {
+            throw new IllegalArgumentException("Select this institution before viewing its providers");
+        }
     }
 
     private boolean matchesAvailability(Provider provider,

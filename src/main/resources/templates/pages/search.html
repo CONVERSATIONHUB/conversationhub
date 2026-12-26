@@ -126,7 +126,7 @@
                         <p th:if="${service.chargeInformation != null and !service.chargeInformation.isBlank()}" th:text="${#messages.msg('search.pricing', service.chargeInformation)}">Pricing information</p>
                         <p class="search-result-meta" th:text="${#messages.msg('search.duration', service.durationMinutes)}">Duration</p>
                         <div class="search-related-links" th:each="provider : ${results.providers}" th:if="${provider.serviceId == service.id}">
-                            <a th:href="@{'/provider/' + ${provider.id}}" th:text="${#messages.msg('search.viewProvider', provider.name)}">View provider</a>
+                            <a th:href="${provider.institutionId == null ? '/provider/' + provider.id : '/provider/' + provider.id + '?institution=' + provider.institutionId}" th:text="${#messages.msg('search.viewProvider', provider.name)}">View provider</a>
                         </div>
                     </article>
                 </div>
@@ -147,7 +147,7 @@
                         <p th:if="${provider.location != null and !provider.location.isBlank()}" th:text="${provider.location}">Location</p>
                         <p class="search-result-meta" th:if="${provider.available}" th:text="#{home.providers.available}">Available</p>
                         <p class="search-result-meta" th:unless="${provider.available}" th:text="#{search.unavailable}">No available appointment found in this search window</p>
-                            <a class="search-profile-link" th:href="@{'/provider/' + ${provider.id}}"><span th:text="#{search.providerProfile}">View provider profile</span> <span aria-hidden="true">→</span></a>
+                            <a class="search-profile-link" th:href="${provider.institutionId == null ? '/provider/' + provider.id : '/provider/' + provider.id + '?institution=' + provider.institutionId}"><span th:text="#{search.providerProfile}">View provider profile</span> <span aria-hidden="true">→</span></a>
                     </article>
                 </div>
             </section>
@@ -160,7 +160,7 @@
                         <p th:text="${item.type}">Institution type</p>
                         <p th:if="${item.location != null and !item.location.isBlank()}" th:text="${item.location}">Location</p>
                         <div class="search-result-meta" th:each="provider : ${results.providers}" th:if="${provider.institutionId == item.id}">
-                            <a th:href="@{'/provider/' + ${provider.id}}" th:text="${provider.serviceType}">Available service</a>
+                            <a th:href="${provider.institutionId == null ? '/provider/' + provider.id : '/provider/' + provider.id + '?institution=' + provider.institutionId}" th:text="${provider.serviceType}">Available service</a>
                         </div>
                         <a class="search-profile-link" th:href="@{'/institutions/' + ${item.id}}"><span th:text="#{search.institutionDetails}">View institution details</span> <span aria-hidden="true">→</span></a>
                     </article>

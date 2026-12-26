@@ -97,10 +97,22 @@
                 <button sec:authorize="!isAuthenticated()" id="menuBtn" type="button" class="mobile-menu-toggle" aria-controls="mobileMenu" aria-expanded="false" th:attr="aria-label=#{nav.menu}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
                 </button>
-                <a sec:authorize="hasRole('SEEKER')" class="seeker-profile-avatar" th:href="@{/dashboard#my-profile}" data-seeker-avatar th:attr="title=#{seeker.nav.profile},aria-label=#{seeker.nav.profile}"></a>
-                <a sec:authorize="isAuthenticated() and !hasRole('SEEKER') and !hasRole('GUEST')" class="seeker-profile-avatar" th:href="@{/dashboard#workspace-account}" th:attr="title=#{dashboard.account},aria-label=#{dashboard.account}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 21a8 8 0 0 1 16 0"/></svg>
-                </a>
+                <div sec:authorize="isAuthenticated()" class="profile-menu" id="profileMenu">
+                    <button id="profileMenuToggle" type="button" class="seeker-profile-avatar" aria-controls="profileMenuPanel" aria-expanded="false"
+                            th:attr="title=#{dashboard.account},aria-label=#{dashboard.account}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 21a8 8 0 0 1 16 0"/></svg>
+                    </button>
+                    <div id="profileMenuPanel" class="profile-menu-panel" hidden>
+                        <a sec:authorize="hasRole('SEEKER')" class="profile-menu-link" th:href="@{/dashboard#my-profile}" data-nav-route="/dashboard" data-nav-hash="my-profile" th:text="#{seeker.nav.profile}">My profile</a>
+                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
+                        <a th:if="${ui != null and ui.seeker}" class="profile-menu-link" th:href="@{/dashboard#account-settings}" data-nav-route="/dashboard" data-nav-hash="account-settings" th:text="#{seeker.nav.settings}">Account settings</a>
+                        <a th:if="${ui != null and ui.mainAdmin}" class="profile-menu-link" th:href="@{/dashboard/admin}" data-nav-route="/dashboard/admin">Admin dashboard</a>
+                        <form th:action="@{/logout}" method="post" class="profile-menu-logout">
+                            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <button type="submit" class="profile-menu-link" th:text="#{nav.logout}">Log out</button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -227,15 +239,15 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{workspace.nav.overview}">Overview</span>
             </a>
-            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/search}" data-nav-route="/search" th:attr="aria-label=#{workspace.nav.search},title=#{workspace.nav.search}">
+            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/search}" data-nav-route="/search" th:attr="aria-label=#{workspace.nav.search},title=#{workspace.nav.search}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{workspace.nav.search}">Search services</span>
             </a>
-            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/providers}" data-nav-route="/providers" th:attr="aria-label=#{nav.findProviders},title=#{nav.findProviders}">
+            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/providers}" data-nav-route="/providers" th:attr="aria-label=#{nav.findProviders},title=#{nav.findProviders}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{nav.findProviders}">Providers</span>
             </a>
-            <a th:if="${ui == null or !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/#services}" data-nav-route="/" data-nav-hash="services" th:attr="aria-label=#{nav.services},title=#{nav.services}">
+            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/#services}" data-nav-route="/" data-nav-hash="services" th:attr="aria-label=#{nav.services},title=#{nav.services}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 2 9 5-9 5-9-5 9-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>
                 <span class="app-sidebar-link-label" th:text="#{nav.services}">Services</span>
             </a>
@@ -248,14 +260,6 @@
                 <a class="app-sidebar-nav-link" th:href="@{/dashboard#my-notifications}" data-nav-route="/dashboard" data-nav-hash="my-notifications" th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
                     <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#my-profile}" data-nav-route="/dashboard" data-nav-hash="my-profile" th:attr="aria-label=#{seeker.nav.profile},title=#{seeker.nav.profile}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 21a8 8 0 0 1 16 0"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{seeker.nav.profile}">My profile</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#account-settings}" data-nav-route="/dashboard" data-nav-hash="account-settings" th:attr="aria-label=#{seeker.nav.settings},title=#{seeker.nav.settings}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9z"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{seeker.nav.settings}">Settings</span>
                 </a>
             </th:block>
 
@@ -275,11 +279,34 @@
                 <span class="app-sidebar-link-label">Provider workspace</span>
             </a>
 
-            <a th:if="${ui != null and ui.institutionStaff and (ui.hasPermission('INSTITUTION_PROFILE_MANAGE') or ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('ROLE_MANAGE') or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY') or ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED') or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('AUDIT_VIEW'))}"
-               class="app-sidebar-nav-link" th:href="@{/dashboard/institution}" data-nav-route="/dashboard/institution">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/><path stroke-linecap="round" d="M9 10h.01M15 10h.01"/></svg>
-                <span class="app-sidebar-link-label">Institution operations</span>
+            <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}"
+               class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-notifications}"
+               data-nav-route="/dashboard" data-nav-hash="workspace-notifications"
+               th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
+                <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>
             </a>
+
+            <div th:if="${ui != null and ui.institutionStaff and (ui.hasPermission('INSTITUTION_PROFILE_MANAGE') or ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('ROLE_MANAGE') or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY') or ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED') or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT') or ui.hasPermission('AUDIT_VIEW'))}"
+                 class="institution-sidebar-menu" id="institutionSidebarMenu">
+                <button class="app-sidebar-nav-link institution-sidebar-trigger" id="institutionSidebarToggle" type="button" aria-expanded="false" aria-controls="institutionSidebarSubmenu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/><path stroke-linecap="round" d="M9 10h.01M15 10h.01"/></svg>
+                    <span class="app-sidebar-link-label">Institution operations</span>
+                    <span class="institution-sidebar-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <nav class="institution-sidebar-submenu" id="institutionSidebarSubmenu" aria-label="Institution operations" hidden>
+                    <a class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution}" data-nav-route="/dashboard/institution">Overview</a>
+                    <a th:if="${ui.hasPermission('INSTITUTION_PROFILE_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-profile}" data-institution-operation-link="profile">Institution profile</a>
+                    <a th:if="${ui.hasPermission('STAFF_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-staff}" data-institution-operation-link="staff">Staff</a>
+                    <a th:if="${ui.hasPermission('ROLE_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-roles}" data-institution-operation-link="roles">Roles and permissions</a>
+                    <a th:if="${ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-providers}" data-institution-operation-link="providers">Providers</a>
+                    <a th:if="${(ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED')) and ui.institutionProviders}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-schedules}" data-institution-operation-link="schedules">Provider schedules</a>
+                    <a th:if="${ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-appointments}" data-institution-operation-link="appointments">Appointments</a>
+                    <a th:if="${ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-reports}" data-institution-operation-link="reports">Reports</a>
+                    <a th:if="${ui.hasPermission('AUDIT_VIEW')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-audit}" data-institution-operation-link="audit">Audit log</a>
+                    <a th:if="${currentPath == '/dashboard/institution' and isPrimaryManager and !#lists.isEmpty(institutionManagers)}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-primary-manager}" data-institution-operation-link="primary-manager">Transfer primary manager</a>
+                </nav>
+            </div>
 
             <th:block th:if="${ui != null and ui.mainAdmin}">
                 <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin}" data-nav-route="/dashboard/admin">
@@ -304,24 +331,6 @@
                 </a>
             </th:block>
 
-            <th:block th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-notifications}" data-nav-route="/dashboard" data-nav-hash="workspace-notifications" th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:attr="aria-label=#{dashboard.account},title=#{dashboard.account}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 21a8 8 0 0 1 16 0"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.account}">Account</span>
-                </a>
-            </th:block>
-
-            <form th:action="@{/logout}" method="post" class="app-sidebar-logout">
-                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <button class="app-sidebar-nav-link" type="submit" th:attr="aria-label=#{nav.logout},title=#{nav.logout}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 17l5-5-5-5m5 5H3m9-9h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{nav.logout}">Log out</span>
-                </button>
-            </form>
         </nav>
     </div>
 </aside>
@@ -426,11 +435,11 @@
             </section>
 
             <section class="footer-category">
-                <h2 class="footer-heading"><a class="footer-legal-link" th:href="@{/privacy-policy}" th:text="#{footer.privacy}">Privacy Policy</a></h2>
-            </section>
-
-            <section class="footer-category">
-                <h2 class="footer-heading"><a class="footer-legal-link" th:href="@{/terms-of-service}" th:text="#{footer.terms}">Terms of Service</a></h2>
+                <h2 class="footer-heading" th:text="#{footer.legal}">Legal</h2>
+                <nav class="footer-legal-links" aria-label="Legal information">
+                    <a class="footer-legal-link" th:href="@{/privacy-policy}" th:text="#{footer.privacy}">Privacy Policy</a>
+                    <a class="footer-legal-link" th:href="@{/terms-of-service}" th:text="#{footer.terms}">Terms of Service</a>
+                </nav>
             </section>
         </div>
     </div>
@@ -450,6 +459,12 @@
     const appSidebarPanel = appSidebar ? appSidebar.querySelector('.app-sidebar-panel') : null;
     const workspaceMenuClose = document.getElementById('workspaceMenuClose');
     const workspaceSidebarBackdrop = document.getElementById('workspaceSidebarBackdrop');
+    const institutionSidebarMenu = document.getElementById('institutionSidebarMenu');
+    const institutionSidebarToggle = document.getElementById('institutionSidebarToggle');
+    const institutionSidebarSubmenu = document.getElementById('institutionSidebarSubmenu');
+    const profileMenu = document.getElementById('profileMenu');
+    const profileMenuToggle = document.getElementById('profileMenuToggle');
+    const profileMenuPanel = document.getElementById('profileMenuPanel');
     const mobileSidebarQuery = window.matchMedia('(max-width: 767px)');
     const siteHeader = document.getElementById('siteHeader');
     const themeToggle = document.getElementById('themeToggle');
@@ -461,6 +476,28 @@
     let bodyOverflowBeforeMenu = '';
     let rootOverflowBeforeWorkspaceMenu = '';
     let bodyOverflowBeforeWorkspaceMenu = '';
+
+    if (institutionSidebarToggle && institutionSidebarSubmenu) {
+        institutionSidebarToggle.addEventListener('click', function () {
+            const isExpanded = institutionSidebarToggle.getAttribute('aria-expanded') !== 'true';
+            institutionSidebarToggle.setAttribute('aria-expanded', String(isExpanded));
+            institutionSidebarSubmenu.hidden = !isExpanded;
+            institutionSidebarMenu.classList.toggle('is-expanded', isExpanded);
+        });
+    }
+    if (profileMenuToggle && profileMenuPanel) {
+        profileMenuToggle.addEventListener('click', function () {
+            const isExpanded = profileMenuToggle.getAttribute('aria-expanded') !== 'true';
+            profileMenuToggle.setAttribute('aria-expanded', String(isExpanded));
+            profileMenuPanel.hidden = !isExpanded;
+        });
+        profileMenuPanel.addEventListener('click', function (event) {
+            if (event.target.closest('a, button[type="submit"]')) {
+                profileMenuPanel.hidden = true;
+                profileMenuToggle.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
 
     function updateThemeToggle(theme) {
         const isSwahili = document.documentElement.lang === 'sw';
@@ -591,6 +628,10 @@
                 && !workspaceMenuButton.contains(event.target)) {
             setWorkspaceSidebarOpen(false, false);
         }
+        if (profileMenu && profileMenuPanel && !profileMenuPanel.hidden && !profileMenu.contains(event.target)) {
+            profileMenuPanel.hidden = true;
+            profileMenuToggle.setAttribute('aria-expanded', 'false');
+        }
     });
 
     document.addEventListener('keydown', function (event) {
@@ -618,6 +659,10 @@
         } else if (event.key === 'Escape' && mobileMenuOpen) {
             setMobileMenuOpen(false);
             if (menuButton) menuButton.focus();
+        } else if (event.key === 'Escape' && profileMenuPanel && !profileMenuPanel.hidden) {
+            profileMenuPanel.hidden = true;
+            profileMenuToggle.setAttribute('aria-expanded', 'false');
+            profileMenuToggle.focus();
         }
     });
 
@@ -634,6 +679,46 @@
             link.setAttribute('aria-current', 'page');
         }
     });
+
+    const dashboardPanels = ['workspace-notifications', 'workspace-account']
+        .map(function (id) { return document.getElementById(id); })
+        .filter(Boolean);
+    const dashboardPanelLinks = Array.from(document.querySelectorAll(
+        'a[data-nav-hash="workspace-notifications"], a[data-nav-hash="workspace-account"]'));
+    const revealDashboardPanel = function (panelId) {
+        const selectedPanel = dashboardPanels.find(function (panel) { return panel.id === panelId; });
+        if (!selectedPanel) return;
+        dashboardPanels.forEach(function (panel) { panel.hidden = panel !== selectedPanel; });
+        window.requestAnimationFrame(function () {
+            selectedPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            selectedPanel.focus({ preventScroll: true });
+        });
+    };
+    if (currentPath === '/dashboard'
+            && (currentHash === 'workspace-account' || currentHash === 'workspace-notifications')) {
+        revealDashboardPanel(currentHash);
+    }
+    if (currentPath === '/dashboard') {
+        dashboardPanelLinks.forEach(function (link) {
+            link.addEventListener('click', function (event) {
+                const panelId = link.dataset.navHash;
+                if (!dashboardPanels.some(function (panel) { return panel.id === panelId; })) return;
+                event.preventDefault();
+                window.history.pushState(null, '', link.href);
+                dashboardPanelLinks.forEach(function (candidate) { candidate.removeAttribute('aria-current'); });
+                link.setAttribute('aria-current', 'page');
+                revealDashboardPanel(panelId);
+            });
+        });
+        window.addEventListener('popstate', function () {
+            const panelId = window.location.hash.slice(1);
+            if (panelId === 'workspace-account' || panelId === 'workspace-notifications') {
+                revealDashboardPanel(panelId);
+            } else {
+                dashboardPanels.forEach(function (panel) { panel.hidden = true; });
+            }
+        });
+    }
 
     const serviceCards = Array.from(document.querySelectorAll('[data-service-category]'));
     const serviceFilterEmpty = document.getElementById('serviceFilterEmpty');

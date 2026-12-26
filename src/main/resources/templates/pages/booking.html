@@ -2,7 +2,7 @@
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{booking.title} + ' - ' + #{app.name}, ~{::section})}">
 <section class="py-8 lg:py-12">
     <div class="mx-auto max-w-5xl">
-        <a th:href="@{/providers}" class="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:underline">
+        <a th:href="${institutionContextId == null ? '/providers' : '/providers?institution=' + institutionContextId}" class="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:underline">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
             <span th:text="#{booking.back}">Back to providers</span>
         </a>

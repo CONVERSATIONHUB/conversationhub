@@ -11,6 +11,7 @@ import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.repository.BookingRepository;
+import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.AuditLogRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
@@ -23,6 +24,7 @@ import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
 import com.example.conversationHub.service.InstitutionAccessService;
 import com.example.conversationHub.service.ProviderManagementService;
+import com.example.conversationHub.service.ProviderBlockedDateService;
 import com.example.conversationHub.service.ReportingService;
 import com.example.conversationHub.service.SeekerRegistrationService;
 import com.example.conversationHub.service.StaffService;
@@ -36,6 +38,9 @@ import com.example.conversationHub.web.dto.InstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleView;
 import com.example.conversationHub.web.dto.ManagedProviderView;
+import com.example.conversationHub.web.dto.InstitutionBookingActionView;
+import com.example.conversationHub.web.dto.ProviderBlockedDateRequest;
+import com.example.conversationHub.web.dto.ProviderUpdateRequest;
 import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
 import com.example.conversationHub.web.dto.RegisterSeekerRequest;
 import com.example.conversationHub.web.dto.SlotRequest;
@@ -49,6 +54,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,6 +79,7 @@ class InstitutionRbacWorkflowTest {
     @Autowired private InstitutionRoleService roleService;
     @Autowired private StaffService staffService;
     @Autowired private ProviderManagementService providerManagementService;
+    @Autowired private ProviderBlockedDateService blockedDateService;
     @Autowired private ReportingService reportingService;
     @Autowired private AvailabilityService availabilityService;
     @Autowired private BookingService bookingService;
@@ -85,6 +92,7 @@ class InstitutionRbacWorkflowTest {
     @Autowired private InstitutionAccessService institutionAccessService;
     @Autowired private InstitutionRoleRepository roleRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private AppUserRepository userRepository;
     @Autowired private ServiceRepository serviceRepository;
 
     @Test
@@ -425,6 +433,230 @@ class InstitutionRbacWorkflowTest {
                 .extracting(ManagedProviderView::id).containsExactlyInAnyOrder(providerOne, providerTwo);
         assertThat(reportingService.institutionStats(institutionId, managerPhone).requestCount())
                 .isEqualTo(2);
+    }
+
+    @Test
+    void unavailableDatesAndSlotEditsRespectProviderScopeAndCapacity() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerId = createAndVerifyProvider(institutionId, managerPhone);
+        Long otherProviderId = createAndVerifyProvider(institutionId, managerPhone);
+
+        Long scheduleRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Assigned Scheduler", null,
+                        Set.of(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String schedulerPhone = phone();
+        Long schedulerId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Scheduler", schedulerPhone, null, LanguageCode.EN, scheduleRole));
+        staffService.verify(institutionId, schedulerId, managerPhone);
+        staffService.setAssignedProviders(institutionId, schedulerId, List.of(providerId), managerPhone);
+
+        LocalDate unavailable = LocalDate.now().plusDays(8);
+        blockedDateService.add(providerId, schedulerPhone,
+                new ProviderBlockedDateRequest(unavailable, "Clinic closed"));
+        assertThat(blockedDateService.list(providerId, schedulerPhone))
+                .anySatisfy(date -> assertThat(date.blockedDate()).isEqualTo(unavailable));
+        blockedDateService.remove(providerId,
+                blockedDateService.list(providerId, schedulerPhone).get(0).id(), schedulerPhone);
+        assertThat(blockedDateService.list(providerId, schedulerPhone)).isEmpty();
+        assertThatThrownBy(() -> blockedDateService.list(otherProviderId, schedulerPhone))
+                .isInstanceOf(ForbiddenException.class);
+
+        Long slotId = availabilityService.createSlot(providerId, managerPhone,
+                slot(LocalDateTime.now().plusDays(4)));
+        LocalDateTime updatedStart = LocalDateTime.now().plusDays(5);
+        availabilityService.updateSlot(providerId, slotId, schedulerPhone,
+                new SlotRequest(updatedStart, updatedStart.plusMinutes(45), 3, true));
+        assertThat(availabilityService.listProviderSlots(providerId, schedulerPhone))
+                .anySatisfy(slot -> {
+                    assertThat(slot.id()).isEqualTo(slotId);
+                    assertThat(slot.capacity()).isEqualTo(3);
+                    assertThat(slot.blocked()).isTrue();
+                });
+        assertThatThrownBy(() -> availabilityService.updateSlot(providerId, slotId, schedulerPhone,
+                new SlotRequest(updatedStart.plusMinutes(30), updatedStart, 2, false)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> availabilityService.updateSlot(otherProviderId, slotId, schedulerPhone,
+                new SlotRequest(updatedStart, updatedStart.plusMinutes(30), 2, false)))
+                .isInstanceOf(ForbiddenException.class);
+
+        String seekerPhone = registerVerifiedSeeker();
+        // Unblock and reserve the slot, then ensure PUT cannot bypass the booked-slot guard.
+        availabilityService.updateSlot(providerId, slotId, managerPhone,
+                new SlotRequest(updatedStart, updatedStart.plusMinutes(45), 3, false));
+        bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerId, slotId, null, false, null, null));
+        assertThatThrownBy(() -> availabilityService.updateSlot(providerId, slotId, managerPhone,
+                new SlotRequest(updatedStart, updatedStart.plusMinutes(45), 3, true)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("cannot be blocked");
+        assertThatThrownBy(() -> availabilityService.updateSlot(providerId, slotId, managerPhone,
+                new SlotRequest(updatedStart, updatedStart.plusMinutes(45), 0, false)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Capacity");
+    }
+
+    @Test
+    void institutionProviderEditsAndDeactivationAreScopedAndRetainHistory() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerId = createAndVerifyProvider(institutionId, managerPhone);
+        Long otherProviderId = createAndVerifyProvider(institutionId, managerPhone);
+        Long serviceId = serviceRepository
+                .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
+                .orElseThrow().getId();
+
+        ProviderUpdateRequest request = new ProviderUpdateRequest(
+                "Updated Provider", "Updated specialisation", "Updated identity", "Updated qualification",
+                serviceId, ServiceMode.REMOTE, "", 36, "Updated cancellation", 5, 12,
+                "Updated no-show rule", 48, "Updated biography", "Updated certifications", 10,
+                "English, Kiswahili", "Updated public description", "UTC");
+        providerManagementService.updateInstitutionalProvider(institutionId, providerId, managerPhone, request);
+        var edit = providerManagementService.getInstitutionalProviderForEdit(
+                institutionId, providerId, managerPhone);
+        assertThat(edit.name()).isEqualTo("Updated Provider");
+        assertThat(edit.specialisation()).isEqualTo("Updated specialisation");
+        assertThat(edit.serviceId()).isEqualTo(serviceId);
+        assertThat(edit.noShowRule()).isEqualTo("Updated no-show rule");
+        assertThat(edit.biography()).isEqualTo("Updated biography");
+        assertThat(edit.certifications()).isEqualTo("Updated certifications");
+        assertThat(edit.experienceYears()).isEqualTo(10);
+        assertThat(edit.languages()).isEqualTo("English, Kiswahili");
+        assertThat(edit.publicDescription()).isEqualTo("Updated public description");
+        assertThat(edit.identityDetails()).isEqualTo("Updated identity");
+        assertThat(edit.timezone()).isEqualTo("UTC");
+
+        Long assignedRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Provider Editor", null,
+                        Set.of(InstitutionPermission.PROVIDER_MANAGE,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String assignedPhone = phone();
+        Long assignedUser = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest("Assigned Editor", assignedPhone, null, LanguageCode.EN, assignedRole));
+        staffService.verify(institutionId, assignedUser, managerPhone);
+        staffService.setAssignedProviders(institutionId, assignedUser, List.of(providerId), managerPhone);
+        assertThatThrownBy(() -> providerManagementService.getInstitutionalProviderForEdit(
+                institutionId, otherProviderId, assignedPhone)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> providerManagementService.updateInstitutionalProvider(
+                institutionId, otherProviderId, assignedPhone, request)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> providerManagementService.deactivateProvider(otherProviderId, assignedPhone))
+                .isInstanceOf(ForbiddenException.class);
+
+        providerManagementService.deactivateProvider(providerId, assignedPhone);
+        assertThat(providerManagementService.listInstitutionProviders(institutionId, managerPhone))
+                .filteredOn(view -> view.id().equals(providerId))
+                .singleElement().extracting(ManagedProviderView::active).isEqualTo(false);
+    }
+
+    @Test
+    void reportingViewAndExportPermissionsWorkIndependently() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long viewRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report Viewer", null, Set.of(InstitutionPermission.REPORT_VIEW)));
+        String viewPhone = createAndVerifyStaff(institutionId, managerPhone, viewRole, "Report Viewer");
+        Long exportRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report Exporter", null, Set.of(InstitutionPermission.REPORT_EXPORT)));
+        String exportPhone = createAndVerifyStaff(institutionId, managerPhone, exportRole, "Report Exporter");
+        Long bothRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report Manager", null,
+                        Set.of(InstitutionPermission.REPORT_VIEW, InstitutionPermission.REPORT_EXPORT)));
+        String bothPhone = createAndVerifyStaff(institutionId, managerPhone, bothRole, "Report Manager");
+        Long noReportRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("No Reports", null, Set.of()));
+        String noReportPhone = createAndVerifyStaff(institutionId, managerPhone, noReportRole, "No Reports");
+
+        assertThat(reportingService.institutionStats(institutionId, viewPhone)).isNotNull();
+        assertThatThrownBy(() -> reportingService.institutionBookingsCsv(institutionId, viewPhone))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(reportingService.institutionBookingsCsv(institutionId, exportPhone)).isNotNull();
+        assertThatThrownBy(() -> reportingService.institutionStats(institutionId, exportPhone))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(reportingService.institutionStats(institutionId, bothPhone)).isNotNull();
+        assertThat(reportingService.institutionBookingsCsv(institutionId, bothPhone)).isNotNull();
+        assertThatThrownBy(() -> reportingService.institutionStats(institutionId, noReportPhone))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void actionOnlyBookingListsAreMinimalAndRespectActionAndProviderScopes() {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long providerOne = createAndVerifyProvider(institutionId, managerPhone);
+        Long providerTwo = createAndVerifyProvider(institutionId, managerPhone);
+        Long decideRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Decide only", null,
+                        Set.of(InstitutionPermission.BOOKING_DECIDE,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String deciderPhone = createAndVerifyStaff(institutionId, managerPhone, decideRole, "Decider");
+        Long deciderId = userRepository.findByPhone(deciderPhone).orElseThrow().getId();
+        staffService.setAssignedProviders(institutionId, deciderId, List.of(providerOne), managerPhone);
+        Long cancelRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Cancel only", null,
+                        Set.of(InstitutionPermission.BOOKING_CANCEL,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String cancellerPhone = createAndVerifyStaff(institutionId, managerPhone, cancelRole, "Canceller");
+        Long cancellerId = userRepository.findByPhone(cancellerPhone).orElseThrow().getId();
+        staffService.setAssignedProviders(institutionId, cancellerId, List.of(providerOne), managerPhone);
+        Long viewerRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("View only", null,
+                        Set.of(InstitutionPermission.BOOKING_VIEW,
+                                InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
+        String viewerPhone = createAndVerifyStaff(institutionId, managerPhone, viewerRole, "Viewer");
+        Long viewerId = userRepository.findByPhone(viewerPhone).orElseThrow().getId();
+        staffService.setAssignedProviders(institutionId, viewerId, List.of(providerOne), managerPhone);
+
+        Long slotOne = availabilityService.createSlot(providerOne, managerPhone,
+                slot(LocalDateTime.now().plusDays(1)));
+        Long slotTwo = availabilityService.createSlot(providerTwo, managerPhone,
+                slot(LocalDateTime.now().plusDays(2)));
+        String seekerPhone = registerVerifiedSeeker();
+        Long bookingId = bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerOne, slotOne, "private request message", true,
+                        "Private attendee", "Relationship"));
+        bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerTwo, slotTwo, "out of scope", false, null, null));
+
+        List<InstitutionBookingActionView> deciderList = bookingService.institutionActionBookings(deciderPhone);
+        assertThat(deciderList).extracting(InstitutionBookingActionView::id).containsExactly(bookingId);
+        assertThat(deciderList.get(0).canDecide()).isTrue();
+        assertThat(deciderList.get(0).canCancel()).isFalse();
+        assertThat(deciderList.get(0).getClass().getRecordComponents())
+                .extracting(component -> component.getName())
+                .doesNotContain("seekerName", "seekerPhone", "seekerEmail", "attendeeName", "message");
+        assertThatThrownBy(() -> bookingService.institutionBookings(deciderPhone))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> bookingService.cancelByStaff(bookingId, deciderPhone, null))
+                .isInstanceOf(ForbiddenException.class);
+        bookingService.approve(bookingId, deciderPhone, null);
+
+        List<InstitutionBookingActionView> cancellerList = bookingService.institutionActionBookings(cancellerPhone);
+        assertThat(cancellerList).extracting(InstitutionBookingActionView::id).containsExactly(bookingId);
+        assertThat(cancellerList.get(0).canDecide()).isFalse();
+        assertThat(cancellerList.get(0).canCancel()).isTrue();
+        assertThatThrownBy(() -> bookingService.institutionBookings(cancellerPhone))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(bookingService.institutionBookings(viewerPhone))
+                .extracting(BookingView::id).containsExactly(bookingId);
+        assertThatThrownBy(() -> bookingService.institutionActionBookings(viewerPhone))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> bookingService.markNoShow(bookingId, cancellerPhone))
+                .isInstanceOf(ForbiddenException.class);
+        bookingService.cancelByStaff(bookingId, cancellerPhone,
+                new com.example.conversationHub.web.dto.CancelRequest("Service unavailable"));
+        assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus())
+                .isEqualTo(BookingStatus.CANCELLED);
+
+        assertThatThrownBy(() -> bookingService.institutionActionBookings(ADMIN))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    private String createAndVerifyStaff(Long institutionId, String managerPhone, Long roleId, String name) {
+        String staffPhone = phone();
+        Long staffId = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest(name, staffPhone, null, LanguageCode.EN, roleId));
+        staffService.verify(institutionId, staffId, managerPhone);
+        return staffPhone;
     }
 
     private Long registerAndApprove(String managerPhone) {

@@ -375,11 +375,47 @@ class Phase45AuthorizationMatrixTest {
         String publicProviders = mockMvc.perform(get("/api/public/providers"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(publicProviders).contains("Public Provider")
+        assertThat(publicProviders).doesNotContain("Public Provider")
                 .doesNotContain(providerPhone, "identityDetails", "qualifications");
-        mockMvc.perform(get("/api/public/providers/" + providerId)).andExpect(status().isOk());
-        mockMvc.perform(get("/api/public/providers/" + providerId + "/slots")).andExpect(status().isOk());
-        mockMvc.perform(get("/")).andExpect(status().isOk());
+        String selectedProviders = mockMvc.perform(get("/api/public/providers")
+                        .param("institutionId", institution.id().toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(selectedProviders).contains("Public Provider");
+        mockMvc.perform(get("/api/public/providers/" + providerId)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/public/providers/" + providerId)
+                        .param("institutionId", institution.id().toString()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/public/providers/" + providerId + "/slots"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/public/providers/" + providerId + "/slots")
+                        .param("institutionId", institution.id().toString()))
+                .andExpect(status().isOk());
+
+        String generalDirectory = mockMvc.perform(get("/providers"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(generalDirectory).doesNotContain("Public Provider");
+        String institutionDirectory = mockMvc.perform(get("/providers")
+                        .param("institution", institution.id().toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(institutionDirectory).contains("Public Provider", "?institution=" + institution.id());
+
+        mockMvc.perform(get("/provider/" + providerId)).andExpect(status().is3xxRedirection());
+        mockMvc.perform(get("/provider/" + providerId).param("institution", institution.id().toString()))
+                .andExpect(status().isOk());
+        String categoryInstitutions = mockMvc.perform(get("/category/INSTITUTIONAL/institutions"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(categoryInstitutions).contains("Public Boundary").doesNotContain("Public Provider");
+        String institutionProfile = mockMvc.perform(get("/institutions/" + institution.id()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(institutionProfile).contains("Public Provider", "?institution=" + institution.id());
+        String home = mockMvc.perform(get("/")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(home).doesNotContain("Public Provider");
     }
 
     @Test
@@ -531,6 +567,9 @@ class Phase45AuthorizationMatrixTest {
                         phone(), email(), "Sample address",
                         Set.of(ServiceCategory.INSTITUTIONAL)),
                         "Manager", managerPhone, email(), LanguageCode.EN), ADMIN);
+        if (userRepository.findByPhone(managerPhone).orElseThrow().isMustChangePassword()) {
+            accountService.completeRequiredPasswordChange(managerPhone, "TestChangedPass123!");
+        }
         return new InstitutionFixture(id, managerPhone);
     }
 
@@ -566,6 +605,10 @@ class Phase45AuthorizationMatrixTest {
         verified.getUser().setVerified(true);
         userRepository.save(verified.getUser());
         providerRepository.save(verified);
+        if (verified.getUser().isMustChangePassword()) {
+            accountService.completeRequiredPasswordChange(verified.getUser().getPhone(),
+                    "TestChangedPass123!");
+        }
         return providerId;
     }
 

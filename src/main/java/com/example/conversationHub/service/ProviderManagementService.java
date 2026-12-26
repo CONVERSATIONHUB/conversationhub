@@ -27,6 +27,7 @@ import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.repository.VerificationRecordRepository;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.ManagedProviderView;
+import com.example.conversationHub.web.dto.InstitutionalProviderEditView;
 import com.example.conversationHub.web.dto.AdminProviderView;
 import com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest;
 import com.example.conversationHub.web.dto.IndependentProviderAggregateView;
@@ -310,6 +311,39 @@ public class ProviderManagementService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public InstitutionalProviderEditView getInstitutionalProviderForEdit(
+            Long institutionId, Long providerId, String username) {
+        accessService.requireProviderPermission(institutionId, providerId, username,
+                InstitutionPermission.PROVIDER_MANAGE);
+        Provider provider = requireInstitutionProvider(institutionId, providerId);
+        return new InstitutionalProviderEditView(
+                provider.getId(),
+                pendingOr(provider.getPendingName(), provider.getName()),
+                pendingOr(provider.getPendingSpecialisation(), provider.getSpecialisation()),
+                provider.getPendingService() == null
+                        ? provider.getService().getId() : provider.getPendingService().getId(),
+                provider.getPendingServiceMode() == null
+                        ? provider.getServiceMode() : provider.getPendingServiceMode(),
+                pendingOr(provider.getPendingLocation(), provider.getLocation()),
+                provider.getResponseDeadlineHours(), provider.getCancellationRule(),
+                provider.getMinLeadTimeHours(), provider.getCancellationCutoffHours(),
+                provider.getNoShowRule(), provider.getNoShowRestrictionHours(),
+                pendingOr(provider.getPendingIdentityDetails(), provider.getIdentityDetails()),
+                pendingOr(provider.getPendingQualifications(), provider.getQualifications()),
+                pendingOr(provider.getPendingBiography(), provider.getBiography()),
+                pendingOr(provider.getPendingCertifications(), provider.getCertifications()),
+                provider.getPendingExperienceYears() == null
+                        ? provider.getExperienceYears() : provider.getPendingExperienceYears(),
+                pendingOr(provider.getPendingLanguages(), provider.getLanguages()),
+                pendingOr(provider.getPendingPublicDescription(), provider.getPublicDescription()),
+                provider.getTimezone());
+    }
+
+    private String pendingOr(String pending, String current) {
+        return pending == null ? current : pending;
+    }
+
     public void verifyIndependentProvider(Long providerId, String username, String reason) {
         decideIndependent(providerId, username, true, "INDEPENDENT_PROVIDER_VERIFIED", reason);
     }
@@ -456,7 +490,8 @@ public class ProviderManagementService {
     public void updateInstitutionalProvider(Long institutionId, Long providerId, String username,
                                             ProviderUpdateRequest request) {
         AppUser actor = accessService.requireUser(username);
-        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_MANAGE);
+        accessService.requireProviderPermission(institutionId, providerId, username,
+                InstitutionPermission.PROVIDER_MANAGE);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
         applyProfileUpdate(provider, request);
         auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
@@ -476,8 +511,8 @@ public class ProviderManagementService {
                 && Objects.equals(actor.getProvider().getId(), provider.getId());
         boolean manager = actor.getAccountType() != AccountType.MAIN_ADMIN
                 && provider.getInstitution() != null
-                && accessService.hasPermission(provider.getInstitution().getId(), actor,
-                        InstitutionPermission.PROVIDER_MANAGE);
+                && accessService.hasProviderPermission(provider.getInstitution().getId(), provider,
+                        actor, InstitutionPermission.PROVIDER_MANAGE);
         if (!owner && !manager) {
             throw new ForbiddenException("Not authorised to deactivate this provider");
         }
@@ -939,7 +974,8 @@ public class ProviderManagementService {
                 provider.isPendingReverification(),
                 provider.getLocation(),
                 provider.getMinLeadTimeHours(),
-                provider.getCancellationCutoffHours()
+                provider.getCancellationCutoffHours(),
+                provider.isActive()
         );
     }
 

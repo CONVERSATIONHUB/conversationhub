@@ -183,6 +183,7 @@ public class PageController {
 
         model.addAttribute("providers", results.providers());
         model.addAttribute("institutions", catalogService.listApprovedInstitutions());
+        model.addAttribute("selectedInstitutionId", institutionId);
         model.addAttribute("categories", ServiceCategory.values());
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("category", category == null ? "" : category);
@@ -202,7 +203,6 @@ public class PageController {
             model.addAttribute("category", selected);
             var matches = catalogService.search("", selected, null, "", "", null, null, null, "", "name");
             model.addAttribute("institutions", matches.institutions());
-            model.addAttribute("directoryProviders", matches.providers());
             return "pages/institutions";
         } catch (IllegalArgumentException ex) {
             return "redirect:/services";
@@ -221,9 +221,11 @@ public class PageController {
     }
 
     @GetMapping("/provider/{providerId}")
-    public String providerProfile(@PathVariable Long providerId, Model model) {
+    public String providerProfile(@PathVariable Long providerId,
+                                  @RequestParam(required = false) Long institution,
+                                  Model model) {
         try {
-            var provider = catalogService.getProviderDetail(providerId);
+            var provider = catalogService.getProviderDetail(providerId, institution);
             model.addAttribute("provider", provider);
             var directoryEntry = catalogService.listVerifiedProviders().stream()
                     .filter(p -> providerId.equals(p.id()))
@@ -236,6 +238,7 @@ public class PageController {
                             provider.hasAvailableSlots()));
             model.addAttribute("providerDirectoryEntry", directoryEntry);
             model.addAttribute("providerHasAvailability", provider.hasAvailableSlots());
+            model.addAttribute("institutionContextId", provider.affiliation() == null ? null : institution);
             return "pages/provider-profile";
         } catch (Exception ex) {
             return "redirect:/providers";
@@ -244,16 +247,19 @@ public class PageController {
 
     @GetMapping("/appointment/request/{providerId}")
     public String appointmentRequestPrompt(@PathVariable Long providerId,
+                                           @RequestParam(required = false) Long institution,
                                            Authentication authentication,
                                            HttpSession session,
                                            Model model) {
         try {
-            var provider = catalogService.getProviderDetail(providerId);
+            var provider = catalogService.getProviderDetail(providerId, institution);
             if (authentication != null && authentication.isAuthenticated()
                     && !"anonymousUser".equals(authentication.getPrincipal())) {
-                return "redirect:/book/" + providerId;
+                return "redirect:/book/" + providerId
+                        + (institution == null ? "" : "?institution=" + institution);
             }
-            session.setAttribute("conversationHubAppointmentTarget", "/book/" + providerId);
+            session.setAttribute("conversationHubAppointmentTarget", "/book/" + providerId
+                    + (institution == null ? "" : "?institution=" + institution));
             model.addAttribute("provider", provider);
             return "pages/appointment-sign-in";
         } catch (Exception ex) {
@@ -565,6 +571,7 @@ public class PageController {
                 || ui.hasPermission(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED.name());
         boolean canViewBookings = ui.hasPermission(InstitutionPermission.BOOKING_VIEW.name());
         boolean canViewReports = ui.hasPermission(InstitutionPermission.REPORT_VIEW.name());
+        boolean canExportReports = ui.hasPermission(InstitutionPermission.REPORT_EXPORT.name());
         boolean canViewAudit = ui.hasPermission(InstitutionPermission.AUDIT_VIEW.name());
         boolean canDecideBookings = ui.hasPermission(InstitutionPermission.BOOKING_DECIDE.name());
         boolean canCancelBookings = ui.hasPermission(InstitutionPermission.BOOKING_CANCEL.name());
@@ -572,7 +579,7 @@ public class PageController {
 
         if (!(canManageProfile || canManageStaff || canManageRoles || canViewProviders
                 || canCreateEditProviders || canVerifyProviders || canManageSchedules
-                || canViewBookings || canManageAppointments || canViewReports || canViewAudit)) {
+                || canViewBookings || canManageAppointments || canViewReports || canExportReports || canViewAudit)) {
             return "redirect:/dashboard";
         }
 
@@ -607,6 +614,7 @@ public class PageController {
         model.addAttribute("canDecideBookings", canDecideBookings);
         model.addAttribute("canCancelBookings", canCancelBookings);
         model.addAttribute("canViewReports", canViewReports);
+        model.addAttribute("canExportReports", canExportReports);
         model.addAttribute("canViewAudit", canViewAudit);
         if (canCreateEditProviders) {
             model.addAttribute("institutionalServices",
@@ -651,14 +659,22 @@ public class PageController {
     }
 
     @GetMapping("/book/{providerId}")
-    public String book(@PathVariable Long providerId, Authentication authentication, Model model, RedirectAttributes ra) {
+    public String book(@PathVariable Long providerId,
+                       @RequestParam(required = false) Long institution,
+                       Authentication authentication, Model model, RedirectAttributes ra) {
         var me = profileService.me(authentication.getName());
         if (me.accountType() != AccountType.SEEKER) {
             ra.addFlashAttribute("error", "Only seeker accounts can request appointments.");
             return "redirect:/dashboard";
         }
-        model.addAttribute("providerId", providerId);
-        model.addAttribute("slots", catalogService.listAvailableSlots(providerId));
+        try {
+            catalogService.getProviderDetail(providerId, institution);
+            model.addAttribute("providerId", providerId);
+            model.addAttribute("slots", catalogService.listAvailableSlots(providerId, institution));
+            model.addAttribute("institutionContextId", institution);
+        } catch (IllegalArgumentException ex) {
+            return "redirect:/providers";
+        }
         model.addAttribute("booking", new CreateBookingRequest(providerId, null, "", false, "", ""));
         return "pages/booking";
     }

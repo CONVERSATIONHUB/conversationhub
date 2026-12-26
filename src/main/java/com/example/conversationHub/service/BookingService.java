@@ -21,6 +21,7 @@ import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.RescheduleRequestRepository;
 import com.example.conversationHub.web.dto.BookingView;
+import com.example.conversationHub.web.dto.InstitutionBookingActionView;
 import com.example.conversationHub.web.dto.CancelRequest;
 import com.example.conversationHub.web.dto.CreateBookingRequest;
 import com.example.conversationHub.web.dto.DecisionRequest;
@@ -456,6 +457,52 @@ public class BookingService {
             throw new ForbiddenException("Appointment view permission is required");
         }
         return visible.values().stream().map(booking -> toView(booking, user)).toList();
+    }
+
+    /**
+     * Returns only the fields needed for permitted institution actions. This endpoint deliberately
+     * does not imply BOOKING_VIEW and never includes seeker identity, attendee, message, or reasons.
+     */
+    @Transactional(readOnly = true)
+    public List<InstitutionBookingActionView> institutionActionBookings(String username) {
+        AppUser user = currentUser(username);
+        if (accessService.isMainAdmin(user)) {
+            throw new ForbiddenException("Main administrators cannot access appointment records");
+        }
+
+        Map<Long, InstitutionBookingActionView> visible = new LinkedHashMap<>();
+        boolean hasActionPermission = false;
+        for (InstitutionMembership membership : accessService.activeMemberships(user)) {
+            if (!accessService.isUsableMembership(membership)) {
+                continue;
+            }
+            Set<InstitutionPermission> granted = accessService.permissions(membership);
+            boolean mayDecide = granted.contains(InstitutionPermission.BOOKING_DECIDE);
+            boolean mayCancel = granted.contains(InstitutionPermission.BOOKING_CANCEL);
+            if (!mayDecide && !mayCancel) {
+                continue;
+            }
+            hasActionPermission = true;
+            Long institutionId = membership.getInstitution().getId();
+            for (Booking booking : bookingRepository.findByProvider_Institution_Id(institutionId)) {
+                if (isSelfBooking(user, booking)
+                        || !accessService.canAccessProvider(membership, user, booking.getProvider())) {
+                    continue;
+                }
+                boolean decideThis = mayDecide
+                        && (booking.getStatus() == BookingStatus.PENDING
+                        || booking.getStatus() == BookingStatus.CONFIRMED);
+                boolean cancelThis = mayCancel && booking.getStatus() == BookingStatus.CONFIRMED;
+                if (decideThis || cancelThis) {
+                    visible.putIfAbsent(booking.getId(),
+                            InstitutionBookingActionView.from(booking, decideThis, cancelThis));
+                }
+            }
+        }
+        if (!hasActionPermission) {
+            throw new ForbiddenException("Appointment action permission is required");
+        }
+        return List.copyOf(visible.values());
     }
 
     @Transactional(readOnly = true)

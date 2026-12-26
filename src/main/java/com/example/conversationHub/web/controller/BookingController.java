@@ -52,6 +52,12 @@ public class BookingController {
                 bookingService.institutionBookings(authentication.getName()));
     }
 
+    @GetMapping("/institution/actions")
+    public ApiResponse institutionActionBookings(Authentication authentication) {
+        return ApiResponse.ok("Actionable institution bookings retrieved",
+                bookingService.institutionActionBookings(authentication.getName()));
+    }
+
     @GetMapping("/{bookingId}")
     public ApiResponse booking(@PathVariable Long bookingId, Authentication authentication) {
         return ApiResponse.ok("Booking retrieved",

@@ -40,8 +40,8 @@
                 <div class="provider-detail"><span th:text="#{providers.availability}">Availability</span><span class="font-semibold" th:text="${p.available ? #messages.msg('home.providers.available') : #messages.msg('home.providers.availabilityUnknown')}">Availability</span></div>
             </div>
             <div class="mt-auto flex flex-wrap gap-3 pt-5">
-                <a th:href="@{'/provider/' + ${p.id}}" class="btn-soft rounded-xl px-4 py-3 font-semibold" th:text="#{home.providers.profile}">View Profile</a>
-                <a th:href="@{'/appointment/request/' + ${p.id}}" class="btn-primary rounded-xl px-4 py-3 font-bold" th:text="#{providers.book}">Request appointment</a>
+                <a th:href="${selectedInstitutionId == null ? '/provider/' + p.id : '/provider/' + p.id + '?institution=' + selectedInstitutionId}" class="btn-soft rounded-xl px-4 py-3 font-semibold" th:text="#{home.providers.profile}">View Profile</a>
+                <a th:href="${selectedInstitutionId == null ? '/appointment/request/' + p.id : '/appointment/request/' + p.id + '?institution=' + selectedInstitutionId}" class="btn-primary rounded-xl px-4 py-3 font-bold" th:text="#{providers.book}">Request appointment</a>
             </div>
         </article>
     </div>

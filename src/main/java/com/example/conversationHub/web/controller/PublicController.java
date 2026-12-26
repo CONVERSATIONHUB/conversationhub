@@ -49,12 +49,15 @@ public class PublicController {
     }
 
     @GetMapping("/providers/{providerId}")
-    public ApiResponse provider(@PathVariable Long providerId) {
-        return ApiResponse.ok("Provider retrieved", catalogService.getProviderDetail(providerId));
+    public ApiResponse provider(@PathVariable Long providerId,
+                                @RequestParam(required = false) Long institutionId) {
+        return ApiResponse.ok("Provider retrieved", catalogService.getProviderDetail(providerId, institutionId));
     }
 
     @GetMapping("/providers/{providerId}/slots")
-    public ApiResponse slots(@PathVariable Long providerId) {
-        return ApiResponse.ok("Available slots retrieved", catalogService.listAvailableSlots(providerId));
+    public ApiResponse slots(@PathVariable Long providerId,
+                             @RequestParam(required = false) Long institutionId) {
+        return ApiResponse.ok("Available slots retrieved",
+                catalogService.listAvailableSlots(providerId, institutionId));
     }
 }

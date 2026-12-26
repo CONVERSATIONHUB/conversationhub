@@ -542,7 +542,13 @@ class IndependentProviderPhase4Test {
                 .isInstanceOf(ForbiddenException.class);
         assertThat(catalogService.listVerifiedProviders().stream()
                 .map(com.example.conversationHub.web.dto.ProviderView::id))
-                .contains(independentId, staffProviderId);
+                .contains(independentId)
+                .doesNotContain(staffProviderId);
+        assertThat(catalogService.listVerifiedProviders(new com.example.conversationHub.web.dto.ProviderFilter(
+                null, institutionId.toString(), null, null, null)).stream()
+                .map(com.example.conversationHub.web.dto.ProviderView::id))
+                .contains(staffProviderId)
+                .doesNotContain(independentId);
     }
 
     /* ---------- helpers ---------- */

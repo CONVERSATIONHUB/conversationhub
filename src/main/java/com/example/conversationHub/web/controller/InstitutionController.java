@@ -139,6 +139,15 @@ public class InstitutionController {
                 providerManagementService.listInstitutionProviders(institutionId, authentication.getName()));
     }
 
+    @GetMapping("/{institutionId}/providers/{providerId}/edit-details")
+    public ApiResponse providerEditDetails(@PathVariable Long institutionId,
+                                           @PathVariable Long providerId,
+                                           Authentication authentication) {
+        return ApiResponse.ok("Institutional provider details retrieved",
+                providerManagementService.getInstitutionalProviderForEdit(
+                        institutionId, providerId, authentication.getName()));
+    }
+
     @GetMapping("/{institutionId}/audit-logs")
     public ApiResponse auditLogs(@PathVariable Long institutionId, Authentication authentication) {
         return ApiResponse.ok("Institution audit log retrieved",

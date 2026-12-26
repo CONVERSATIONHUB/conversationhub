@@ -2,6 +2,42 @@
     const root = document.getElementById('institutionOperations');
     if (!root) return;
 
+    const operationSections = [...root.querySelectorAll('[data-institution-operation]')];
+    const operationLinks = [...document.querySelectorAll('[data-institution-operation-link]')];
+    const institutionMenu = document.getElementById('institutionSidebarMenu');
+    const institutionMenuToggle = document.getElementById('institutionSidebarToggle');
+    const institutionSubmenu = document.getElementById('institutionSidebarSubmenu');
+    institutionMenu?.classList.add('is-expanded');
+    if (institutionMenuToggle) institutionMenuToggle.setAttribute('aria-expanded', 'true');
+    if (institutionSubmenu) institutionSubmenu.hidden = false;
+
+    const showOperation = operationId => {
+        const selected = operationSections.find(section => section.id === operationId)
+            || operationSections[0];
+        operationSections.forEach(section => {
+            section.hidden = section !== selected;
+        });
+        operationLinks.forEach(link => {
+            if (link.dataset.institutionOperationLink === selected?.dataset.institutionOperation) {
+                link.setAttribute('aria-current', 'page');
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+    };
+
+    showOperation(window.location.hash.slice(1));
+    operationLinks.forEach(link => link.addEventListener('click', event => {
+        const sectionId = link.dataset.institutionOperationLink;
+        const section = operationSections.find(candidate => candidate.dataset.institutionOperation === sectionId);
+        if (!section) return;
+        event.preventDefault();
+        window.history.pushState(null, '', link.href);
+        showOperation(section.id);
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    window.addEventListener('popstate', () => showOperation(window.location.hash.slice(1)));
+
     const institutionId = root.dataset.institutionId;
     const canManageProfile = root.dataset.canManageProfile === 'true';
     const canManageStaff = root.dataset.canManageStaff === 'true';
@@ -15,6 +51,7 @@
     const canCancelBookings = root.dataset.canCancelBookings === 'true';
     const feedback = document.getElementById('institutionOpsFeedback');
     const state = { roles: [], assignableRoles: [], permissions: [], providers: [] };
+    let operationPending = false;
     const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
     const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
 
@@ -53,11 +90,22 @@
     };
 
     const withFeedback = async (action, successMessage) => {
+        if (operationPending) return;
+        operationPending = true;
+        root.setAttribute('aria-busy', 'true');
+        const controls = [...root.querySelectorAll('button, input, select, textarea')]
+            .map(control => ({ control, wasDisabled: control.disabled }));
+        controls.forEach(({ control }) => { control.disabled = true; });
+        showMessage('Working…', false);
         try {
             await action();
             showMessage(successMessage, false);
         } catch (error) {
             showMessage(error.message || 'The operation could not be completed.', true);
+        } finally {
+            controls.forEach(({ control, wasDisabled }) => { control.disabled = wasDisabled; });
+            root.removeAttribute('aria-busy');
+            operationPending = false;
         }
     };
 
@@ -141,6 +189,7 @@
         const list = document.getElementById('providerList');
         if (!canViewProviders && !canManageProviders && !canVerifyProviders) return;
         if (!list) return;
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading institutional providers…'));
         try {
             state.providers = await request(`${apiRoot}/providers`) || [];
             syncProviderSelects(state.providers);
@@ -157,8 +206,8 @@
                 ].filter(Boolean);
                 summary.append(element('p', 'mt-1 text-sm text-ink/55', metaParts.join(' · ')));
                 const statusParts = [
-                    provider.verificationStatus || 'UNVERIFIED',
-                    provider.published ? 'Published' : 'Not published'
+                    provider.active ? (provider.published ? 'Published' : 'Not published') : 'Inactive',
+                    provider.verificationStatus || 'UNVERIFIED'
                 ];
                 if (provider.pendingReverification) statusParts.push('Re-verification pending');
                 summary.append(element('p', 'mt-1 text-xs text-ink/50', statusParts.join(' · ')));
@@ -194,66 +243,41 @@
                 if (canManageProviders) {
                     const details = element('details', 'mt-3 rounded-xl border border-ink/10 p-3');
                     details.append(element('summary', 'cursor-pointer text-sm font-semibold text-brand', 'Edit provider profile and policies'));
-                    const form = element('form', 'mt-3 grid gap-3 sm:grid-cols-2');
-
-                    const addField = (labelText, name, value, attrs = {}, tag = 'input') => {
-                        const label = element('label', 'text-xs font-medium text-ink/75', labelText);
-                        const input = element(tag, 'field mt-1 w-full');
-                        input.name = name;
-                        if (tag === 'select') {
-                            const template = document.getElementById('serviceModeOptions');
-                            if (template) {
-                                template.content.querySelectorAll('option').forEach(opt => {
-                                    const clone = opt.cloneNode(true);
-                                    clone.selected = clone.value === value;
-                                    input.append(clone);
-                                });
-                            }
-                        } else {
-                            input.value = value ?? '';
-                            Object.entries(attrs).forEach(([k, v]) => { input[k] = v; });
+                    const editState = element('p', 'mt-3 text-sm text-ink/55', 'Open to load editable provider details.');
+                    details.append(editState);
+                    let editLoaded = false;
+                    let editLoading = false;
+                    details.addEventListener('toggle', async () => {
+                        if (!details.open || editLoaded || editLoading) return;
+                        editLoading = true;
+                        editState.textContent = 'Loading provider details…';
+                        try {
+                            const current = await request(`${apiRoot}/providers/${provider.id}/edit-details`);
+                            const form = buildProviderEditForm(current, provider, async payload => {
+                                await request(`${apiRoot}/providers/${provider.id}`, 'PUT', payload);
+                                await Promise.all([loadProviders(), renderStaff()]);
+                            });
+                            editState.replaceWith(form);
+                            editLoaded = true;
+                        } catch (error) {
+                            editState.textContent = error.message || 'Provider details could not be loaded.';
+                            editState.className = 'mt-3 text-sm text-red-700';
+                        } finally {
+                            editLoading = false;
                         }
-                        label.append(input);
-                        form.append(label);
-                        return input;
-                    };
-
-                    const nameInput = addField('Name (re-verified)', 'name', provider.name, { maxLength: 150 });
-                    const locationInput = addField('Location (re-verified)', 'location', provider.location || '', { maxLength: 200 });
-                    const modeInput = addField('Service mode (re-verified)', 'serviceMode', provider.serviceMode, {}, 'select');
-                    const deadlineInput = addField('Response deadline (hours)', 'responseDeadlineHours', provider.responseDeadlineHours, { type: 'number', min: 1 });
-                    const leadTimeInput = addField('Min lead time (hours)', 'minLeadTimeHours', provider.minLeadTimeHours, { type: 'number', min: 0 });
-                    const cutoffInput = addField('Cancellation cutoff (hours)', 'cancellationCutoffHours', provider.cancellationCutoffHours, { type: 'number', min: 0 });
-                    const cancelRuleInput = addField('Cancellation rule', 'cancellationRule', provider.cancellationRule || '', { maxLength: 500 });
-                    cancelRuleInput.parentElement.classList.add('sm:col-span-2');
-                    const qualsInput = addField('Qualifications (re-verified, leave blank to keep)', 'qualifications', '', { maxLength: 2000 });
-                    qualsInput.parentElement.classList.add('sm:col-span-2');
-                    const idDetailsInput = addField('Identity details (re-verified, leave blank to keep)', 'identityDetails', '', { maxLength: 2000 });
-                    idDetailsInput.parentElement.classList.add('sm:col-span-2');
-
-                    const save = element('button', 'btn-soft rounded-xl px-4 py-2 text-xs font-semibold sm:col-span-2', 'Save provider changes');
-                    save.type = 'submit';
-                    form.append(save);
-                    form.addEventListener('submit', event => {
-                        event.preventDefault();
-                        const payload = {
-                            name: emptyToNull(nameInput.value) !== (provider.name || null) ? emptyToNull(nameInput.value) : null,
-                            location: emptyToNull(locationInput.value) !== (emptyToNull(provider.location)) ? emptyToNull(locationInput.value) : null,
-                            serviceMode: modeInput.value !== provider.serviceMode ? modeInput.value : null,
-                            qualifications: emptyToNull(qualsInput.value),
-                            identityDetails: emptyToNull(idDetailsInput.value),
-                            responseDeadlineHours: numberOrNull(deadlineInput.value),
-                            minLeadTimeHours: numberOrNull(leadTimeInput.value),
-                            cancellationCutoffHours: numberOrNull(cutoffInput.value),
-                            cancellationRule: emptyToNull(cancelRuleInput.value)
-                        };
-                        withFeedback(async () => {
-                            await request(`${apiRoot}/providers/${provider.id}`, 'PUT', payload);
-                            await Promise.all([loadProviders(), renderStaff()]);
-                        }, 'Provider updated. Changes to verified fields wait for re-verification.');
                     });
-                    details.append(form);
                     card.append(details);
+                    if (provider.active) {
+                        card.append(actionButton('Deactivate provider',
+                            'mt-3 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50',
+                            () => {
+                                if (!window.confirm(`Deactivate ${provider.name}? The provider will stop appearing for new appointments. Existing appointment and verification history will be retained.`)) return;
+                                withFeedback(async () => {
+                                    await request(`/api/providers/${provider.id}/deactivate`, 'POST');
+                                    await loadProviders();
+                                }, 'Provider deactivated. Historical appointments were retained.');
+                            }));
+                    }
                 }
                 list.append(card);
             });
@@ -263,6 +287,83 @@
         } catch (error) {
             list.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
         }
+    };
+
+    const buildProviderEditForm = (provider, summary, saveProvider) => {
+        const form = element('form', 'mt-3 grid gap-3 sm:grid-cols-2');
+        const initial = {};
+        const field = (labelText, name, type, attrs = {}, tag = 'input') => {
+            const label = element('label', 'text-xs font-medium text-ink/75', labelText);
+            const input = document.createElement(tag);
+            input.className = 'field mt-1 w-full';
+            input.name = name;
+            if (type) input.type = type;
+            Object.entries(attrs).forEach(([key, value]) => { input[key] = value; });
+            const value = provider[name] ?? '';
+            if (tag === 'select') {
+                const templateId = name === 'serviceId' ? 'institutionalServiceOptions' : 'serviceModeOptions';
+                const template = document.getElementById(templateId);
+                if (template) template.content.querySelectorAll('option').forEach(option => input.append(option.cloneNode(true)));
+                if (name === 'serviceId' && ![...input.options].some(option => option.value === String(value))) {
+                    input.add(new Option(`${summary.serviceType || 'Current service'} (current)`, String(value)));
+                }
+                input.value = String(value);
+            } else {
+                input.value = value;
+            }
+            initial[name] = String(input.value);
+            label.append(input);
+            form.append(label);
+            return input;
+        };
+
+        field('Name (re-verification required)', 'name', 'text', { maxLength: 150, required: true });
+        field('Specialisation (re-verification required)', 'specialisation', 'text', { maxLength: 200 });
+        field('Service (re-verification required)', 'serviceId', null, {}, 'select');
+        field('Service mode (re-verification required)', 'serviceMode', null, {}, 'select');
+        field('Location (re-verification required)', 'location', 'text', { maxLength: 200 });
+        field('Response deadline (hours)', 'responseDeadlineHours', 'number', { min: 1, required: true });
+        field('Min lead time (hours)', 'minLeadTimeHours', 'number', { min: 0 });
+        field('Cancellation cutoff (hours)', 'cancellationCutoffHours', 'number', { min: 0 });
+        field('No-show restriction (hours)', 'noShowRestrictionHours', 'number', { min: 0 });
+        field('Cancellation rule', 'cancellationRule', 'text', { maxLength: 500 });
+        field('No-show rule', 'noShowRule', 'text', { maxLength: 500 });
+        field('Identity details (re-verification required)', 'identityDetails', null, { maxLength: 2000, rows: 2 }, 'textarea');
+        field('Qualifications (re-verification required)', 'qualifications', null, { maxLength: 2000, rows: 2 }, 'textarea');
+        field('Biography (re-verification required)', 'biography', null, { maxLength: 4000, rows: 3 }, 'textarea');
+        field('Certifications (re-verification required)', 'certifications', null, { maxLength: 2000, rows: 2 }, 'textarea');
+        field('Professional experience (years)', 'experienceYears', 'number', { min: 0, step: 1 });
+        field('Languages (re-verification required)', 'languages', 'text', { maxLength: 200 });
+        field('Public description (re-verification required)', 'publicDescription', null, { maxLength: 2000, rows: 3 }, 'textarea');
+        field('Timezone (for example, Africa/Dar_es_Salaam)', 'timezone', 'text', { maxLength: 60 });
+        form.append(element('p', 'text-xs text-ink/55 sm:col-span-2',
+            'Verified profile changes remain pending until re-verification. Blank optional profile fields are left unchanged.'));
+        const save = element('button', 'btn-primary rounded-xl px-4 py-2 text-xs font-semibold', 'Save provider changes');
+        save.type = 'submit';
+        form.append(save);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (!form.reportValidity()) return;
+            const payload = {};
+            [...form.elements].filter(input => input.name).forEach(input => {
+                const value = String(input.value);
+                if (value === initial[input.name]) return;
+                if (input.type === 'number') {
+                    if (value !== '') payload[input.name] = Number(value);
+                } else if (input.name === 'serviceId') {
+                    payload.serviceId = Number(value);
+                } else if (input.name === 'serviceMode') {
+                    payload.serviceMode = value;
+                } else if (input.name === 'location' || input.name === 'cancellationRule') {
+                    payload[input.name] = value;
+                } else if (value.trim() !== '') {
+                    payload[input.name] = value.trim();
+                }
+            });
+            if (!Object.keys(payload).length) return showMessage('No provider changes to save.', false);
+            withFeedback(() => saveProvider(payload), 'Provider updated. Verified profile changes wait for re-verification.');
+        });
+        return form;
     };
 
     const renderRolePermissions = (role) => {
@@ -470,27 +571,94 @@
     const loadSchedules = async () => {
         const providerId = document.getElementById('scheduleProvider')?.value;
         const list = document.getElementById('scheduleList');
+        const blockedDatesList = document.getElementById('blockedDatesList');
         if (!providerId || !list) {
             if (list) list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view its schedule.'));
+            if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view unavailable dates.'));
             return;
         }
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading availability…'));
+        if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading unavailable dates…'));
         try {
-            const [slots, recurrences] = await Promise.all([
+            const [slots, recurrences, blockedDates] = await Promise.all([
                 request(`/api/providers/${providerId}/availability`),
-                request(`/api/providers/${providerId}/availability/recurrences`)
+                request(`/api/providers/${providerId}/availability/recurrences`),
+                request(`/api/providers/${providerId}/blocked-dates`)
             ]);
             list.replaceChildren();
             (slots || []).forEach(slot => {
                 const card = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 bg-cream/60 p-3');
                 const when = `${new Date(slot.startTime).toLocaleString()} – ${new Date(slot.endTime).toLocaleTimeString()} · ${slot.bookedCount}/${slot.capacity} booked${slot.blocked ? ' · Blocked' : ''}`;
                 card.append(element('p', 'text-sm text-ink/75', when));
+                const actions = element('div', 'flex flex-wrap gap-2');
+                actions.append(actionButton('Edit', 'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold', () => {
+                    const existing = card.querySelector('details');
+                    if (existing) {
+                        existing.open = !existing.open;
+                        return;
+                    }
+                    const details = element('details', 'w-full basis-full rounded-xl border border-ink/10 p-3');
+                    details.open = true;
+                    details.append(element('summary', 'sr-only', `Edit availability ${slot.id}`));
+                    const form = element('form', 'grid gap-3 sm:grid-cols-2');
+                    const start = document.createElement('input');
+                    start.className = 'field mt-1 w-full'; start.name = 'startTime';
+                    start.type = 'datetime-local'; start.required = true;
+                    start.value = String(slot.startTime || '').slice(0, 16);
+                    start.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                    start.disabled = slot.bookedCount > 0;
+                    const startLabel = element('label', 'text-sm font-medium text-ink', 'Start time'); startLabel.append(start); form.append(startLabel);
+                    const end = document.createElement('input');
+                    end.className = 'field mt-1 w-full'; end.name = 'endTime';
+                    end.type = 'datetime-local'; end.required = true;
+                    end.value = String(slot.endTime || '').slice(0, 16);
+                    end.min = start.min;
+                    end.disabled = slot.bookedCount > 0;
+                    const endLabel = element('label', 'text-sm font-medium text-ink', 'End time'); endLabel.append(end); form.append(endLabel);
+                    const capacity = document.createElement('input');
+                    capacity.className = 'field mt-1 w-full'; capacity.name = 'capacity';
+                    capacity.type = 'number'; capacity.min = Math.max(1, Number(slot.bookedCount || 0));
+                    capacity.step = '1'; capacity.required = true; capacity.value = String(slot.capacity);
+                    const capacityLabel = element('label', 'text-sm font-medium text-ink', 'Capacity'); capacityLabel.append(capacity); form.append(capacityLabel);
+                    const blockedLabel = element('label', 'flex items-center gap-2 text-sm font-medium text-ink');
+                    const blocked = document.createElement('input'); blocked.type = 'checkbox'; blocked.name = 'blocked';
+                    blocked.checked = Boolean(slot.blocked); blocked.className = 'accent-brand';
+                    blocked.disabled = Number(slot.bookedCount) > 0 && !slot.blocked;
+                    blockedLabel.append(blocked, element('span', '', 'Blocked')); form.append(blockedLabel);
+                    if (Number(slot.bookedCount) > 0) {
+                        form.append(element('p', 'text-xs text-ink/55 sm:col-span-2',
+                            'Times cannot be moved while appointments hold this slot; capacity cannot be reduced below booked count.'));
+                    }
+                    const save = element('button', 'btn-primary rounded-xl px-4 py-2 text-xs font-semibold', 'Save changes');
+                    save.type = 'submit';
+                    const cancel = actionButton('Cancel', 'btn-soft rounded-xl px-4 py-2 text-xs font-semibold', () => details.remove());
+                    const footer = element('div', 'flex flex-wrap gap-2 sm:col-span-2'); footer.append(save, cancel); form.append(footer);
+                    form.addEventListener('submit', event => {
+                        event.preventDefault();
+                        if (!form.reportValidity()) return;
+                        if (new Date(end.value) <= new Date(start.value)) {
+                            end.setCustomValidity('End time must be after start time.');
+                            end.reportValidity(); end.setCustomValidity(''); return;
+                        }
+                        withFeedback(async () => {
+                            await request(`/api/providers/${providerId}/availability/${slot.id}`, 'PUT', {
+                                startTime: start.value, endTime: end.value,
+                                capacity: Number(capacity.value), blocked: blocked.checked
+                            });
+                            await loadSchedules();
+                        }, 'Availability updated.');
+                    });
+                    details.append(form);
+                    card.append(details);
+                }));
                 const toggle = actionButton(slot.blocked ? 'Unblock' : 'Block',
                     'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
                     () => withFeedback(async () => {
                         await request(`/api/providers/${providerId}/availability/${slot.id}/block`, 'PATCH', { blocked: !slot.blocked });
                         await loadSchedules();
                     }, 'Availability updated.'));
-                card.append(toggle);
+                actions.append(toggle);
+                card.append(actions);
                 list.append(card);
             });
             (recurrences || []).forEach(rule => {
@@ -507,42 +675,65 @@
             if (!(slots || []).length && !(recurrences || []).length) {
                 list.append(element('p', 'py-3 text-sm text-ink/55', 'No availability or recurring schedules yet.'));
             }
+            if (blockedDatesList) {
+                blockedDatesList.replaceChildren();
+                (blockedDates || []).forEach(entry => {
+                    const row = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 bg-cream/60 p-3');
+                    row.append(element('p', 'text-sm text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
+                    row.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
+                        () => withFeedback(async () => {
+                            await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
+                            await loadSchedules();
+                        }, 'Unavailable date removed.')));
+                    blockedDatesList.append(row);
+                });
+                if (!(blockedDates || []).length) blockedDatesList.append(element('p', 'py-3 text-sm text-ink/55', 'No unavailable dates are set for this provider.'));
+            }
         } catch (error) {
             list.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
+            if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
         }
     };
 
     const loadBookings = async () => {
         const list = document.getElementById('institutionBookings');
-        if (!canViewBookings || !list) return;
+        if ((!canViewBookings && !canDecideBookings && !canCancelBookings) || !list) return;
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading appointments…'));
         try {
-            const bookings = await request('/api/bookings/institution') || [];
+            const actionOnly = !canViewBookings;
+            const bookings = await request(actionOnly
+                ? '/api/bookings/institution/actions'
+                : '/api/bookings/institution') || [];
             list.replaceChildren();
             bookings.forEach(booking => {
                 const card = element('article', 'rounded-2xl border border-ink/10 bg-cream/60 p-4');
                 const header = element('div', 'flex flex-wrap items-start justify-between gap-3');
                 const details = element('div');
                 details.append(element('h3', 'font-semibold text-ink', `${booking.providerName} · ${booking.serviceType || 'Appointment'}`));
-                details.append(element('p', 'mt-1 text-sm text-ink/60',
-                    `${new Date(booking.startTime).toLocaleString()} · ${booking.attendeeName || booking.seekerName || 'Attendee'}`));
-                if (booking.message) details.append(element('p', 'mt-2 text-sm text-ink/60', booking.message));
+                const timing = `${new Date(booking.startTime).toLocaleString()}${booking.endTime ? ` – ${new Date(booking.endTime).toLocaleTimeString()}` : ''}`;
+                details.append(element('p', 'mt-1 text-sm text-ink/60', actionOnly
+                    ? timing
+                    : `${timing} · ${booking.attendeeName || booking.seekerName || 'Attendee'}`));
+                if (!actionOnly && booking.message) details.append(element('p', 'mt-2 text-sm text-ink/60', booking.message));
                 header.append(details);
                 header.append(element('span', 'rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand', booking.status));
                 card.append(header);
                 const actions = element('div', 'mt-3 flex flex-wrap gap-2');
-                if (booking.status === 'PENDING' && canDecideBookings) {
+                const mayDecide = actionOnly ? booking.canDecide : canDecideBookings;
+                const mayCancel = actionOnly ? booking.canCancel : canCancelBookings;
+                if (booking.status === 'PENDING' && mayDecide) {
                     actions.append(actionButton('Approve', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
                         () => bookingAction(booking.id, 'approve', 'Appointment approved.')));
                     actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
                         () => bookingAction(booking.id, 'reject', 'Appointment rejected.')));
                 }
-                if (booking.status === 'CONFIRMED' && canDecideBookings) {
+                if (booking.status === 'CONFIRMED' && mayDecide) {
                     actions.append(actionButton('Complete', 'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
                         () => bookingAction(booking.id, 'complete', 'Appointment marked complete.')));
                     actions.append(actionButton('Mark no-show', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
                         () => bookingAction(booking.id, 'no-show', 'Appointment marked as no-show.')));
                 }
-                if (booking.status === 'CONFIRMED' && canCancelBookings) {
+                if (booking.status === 'CONFIRMED' && mayCancel) {
                     actions.append(actionButton('Cancel', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
                         () => {
                             const reason = window.prompt('Reason for cancellation (required):');
@@ -566,6 +757,7 @@
     const loadReschedules = async () => {
         const list = document.getElementById('rescheduleRequests');
         if (!canCancelBookings || !list) return;
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading reschedule requests…'));
         try {
             const requests = await request('/api/bookings/reschedules/pending') || [];
             list.replaceChildren();
@@ -727,6 +919,30 @@
         }, 'Availability added.');
     });
 
+    document.getElementById('blockedDateForm')?.addEventListener('submit', event => {
+        event.preventDefault();
+        const formElement = event.currentTarget;
+        const providerId = document.getElementById('scheduleProvider')?.value;
+        if (!providerId) return showMessage('Choose a provider first.', true);
+        if (!formElement.reportValidity()) return;
+        const form = new FormData(formElement);
+        const blockedDate = String(form.get('blockedDate') || '');
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const chosen = new Date(`${blockedDate}T00:00:00`);
+        if (!blockedDate || Number.isNaN(chosen.getTime()) || chosen < today) {
+            return showMessage('Choose today or a future date.', true);
+        }
+        withFeedback(async () => {
+            await request(`/api/providers/${providerId}/blocked-dates`, 'POST', {
+                blockedDate,
+                reason: emptyToNull(form.get('reason'))
+            });
+            formElement.reset();
+            await loadSchedules();
+        }, 'Unavailable date added.');
+    });
+
     document.getElementById('createRecurrenceForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
@@ -759,6 +975,10 @@
         }, 'Slots generated from recurring schedules.');
     });
 
+    const blockedDateInput = document.querySelector('#blockedDateForm [name="blockedDate"]');
+    if (blockedDateInput) {
+        blockedDateInput.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
     document.getElementById('scheduleProvider')?.addEventListener('change', loadSchedules);
     document.getElementById('refreshSchedules')?.addEventListener('click', loadSchedules);
     document.getElementById('refreshProviders')?.addEventListener('click', loadProviders);

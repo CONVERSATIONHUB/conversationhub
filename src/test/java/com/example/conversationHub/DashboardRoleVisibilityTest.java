@@ -121,6 +121,15 @@ class DashboardRoleVisibilityTest {
                         "Institution reports",
                         "Institution audit log",
                         "institution-management.js",
+                        "institutionSidebarMenu",
+                        "institutionSidebarToggle",
+                        "institutionSidebarSubmenu",
+                        "data-institution-operation-link=\"staff\"",
+                        "data-institution-operation-link=\"roles\"",
+                        "data-institution-operation-link=\"providers\"",
+                        "data-institution-operation-link=\"appointments\"",
+                        "data-institution-operation-link=\"reports\"",
+                        "data-institution-operation-link=\"audit\"",
                         "data-nav-route=\"/dashboard/institution\"");
 
         mockMvc.perform(get("/api/institutions/{institutionId}/audit-logs", institutionId)
@@ -134,6 +143,61 @@ class DashboardRoleVisibilityTest {
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void institutionManagerCanOpenHomeWithSidebarMenu() throws Exception {
+        String managerPhone = phone();
+        registerAndApprove(managerPhone);
+
+        String html = mockMvc.perform(get("/")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThatContains(html, "institutionSidebarToggle", "institutionSidebarSubmenu", "Institution operations");
+    }
+
+    @Test
+    void reportViewerAndExporterSeeOnlyTheirPermittedReportControls() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long viewRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report View Only", null,
+                        Set.of(InstitutionPermission.REPORT_VIEW)));
+        Long exportRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report Export Only", null,
+                        Set.of(InstitutionPermission.REPORT_EXPORT)));
+        Long bothRole = roleService.createRole(institutionId, managerPhone,
+                new InstitutionRoleRequest("Report View and Export", null,
+                        Set.of(InstitutionPermission.REPORT_VIEW, InstitutionPermission.REPORT_EXPORT)));
+
+        String viewerPhone = createVerifiedStaff(institutionId, managerPhone, viewRole, "Report Viewer");
+        String exporterPhone = createVerifiedStaff(institutionId, managerPhone, exportRole, "Report Exporter");
+        String bothPhone = createVerifiedStaff(institutionId, managerPhone, bothRole, "Report Manager");
+
+        assertReportControls(viewerPhone, true, false);
+        assertReportControls(exporterPhone, false, true);
+        assertReportControls(bothPhone, true, true);
+    }
+
+    private void assertReportControls(String staffPhone, boolean canView, boolean canExport) throws Exception {
+        dashboard(staffPhone); // Finish the one-time password flow before opening institution workspace.
+        String html = mockMvc.perform(get("/dashboard/institution")
+                        .with(user(staffPhone).roles(userRepository.findByPhone(staffPhone).orElseThrow()
+                                .getAccountType().name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html.contains("Requests")).isEqualTo(canView);
+        assertThat(html.contains("Download CSV")).isEqualTo(canExport);
+    }
+
+    private String createVerifiedStaff(Long institutionId, String managerPhone, Long roleId, String name) {
+        String staffPhone = phone();
+        Long id = staffService.createStaff(institutionId, managerPhone,
+                new CreateStaffRequest(name, staffPhone, null, LanguageCode.EN, roleId));
+        staffService.verify(institutionId, id, managerPhone);
+        return staffPhone;
     }
 
     @Test
@@ -195,9 +259,12 @@ class DashboardRoleVisibilityTest {
                         .with(user(editorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThatContains(html, "institutionProfileForm", "data-nav-route=\"/dashboard/institution\"");
+        assertThatContains(html, "institutionProfileForm", "data-nav-route=\"/dashboard/institution\"",
+                "data-institution-operation-link=\"profile\"");
         assertThatDoesNotContain(html, "institutionStaffTitle", "institutionRolesTitle",
-                "createProviderForm", "scheduleTitle", "appointmentsTitle");
+                "createProviderForm", "scheduleTitle", "appointmentsTitle",
+                "data-institution-operation-link=\"staff\"",
+                "data-institution-operation-link=\"roles\"");
     }
 
     @Test
@@ -244,7 +311,11 @@ class DashboardRoleVisibilityTest {
         assertThatContains(html,
                 "id=\"seeker-dashboard\"",
                 "data-nav-hash=\"my-appointments\"",
-                "data-nav-hash=\"account-settings\"");
+                "data-nav-hash=\"account-settings\"",
+                "id=\"profileMenuToggle\"",
+                "id=\"profileMenuPanel\"",
+                "Search services",
+                "data-nav-route=\"/providers\"");
         assertThatDoesNotContain(html,
                 "id=\"workspace-overview\"",
                 "id=\"workspace-bookings\"",
@@ -290,7 +361,8 @@ class DashboardRoleVisibilityTest {
         String login = mockMvc.perform(get("/login"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThatContains(login, "action=\"/login\"", "name=\"username\"", "name=\"password\"");
+        assertThatContains(login, "action=\"/login\"", "name=\"username\"", "name=\"password\"",
+                "id=\"loginPassword\"", "data-login-password-toggle", "data-eye-icon", "data-eye-off-icon");
 
         String registration = mockMvc.perform(get("/register"))
                 .andExpect(status().isOk())
@@ -409,11 +481,22 @@ class DashboardRoleVisibilityTest {
         assertThatContains(html,
                 "id=\"workspace-bookings\"",
                 "id=\"workspace-institution-providers\"",
-                "Institution functions",
-                "Administer institution staff and roles.",
+                "id=\"workspace-account\"",
+                "id=\"workspace-account\" hidden",
+                "id=\"workspace-notifications\" hidden",
+                "id=\"profileMenuToggle\"",
+                "id=\"profileMenuPanel\"",
+                "class=\"profile-menu-link\"",
+                "Log out",
+                "data-nav-hash=\"workspace-account\"",
                 "Appointments: decisions",
                 "Reports: view");
         assertThatDoesNotContain(html,
+                "Institution functions",
+                "Open institution operations",
+                "app-sidebar-logout",
+                "Search services",
+                "data-nav-route=\"/providers\"",
                 "id=\"workspace-pending-institutions\"",
                 "id=\"workspace-pending-providers\"",
                 "id=\"workspace-manage\"",
@@ -482,6 +565,9 @@ class DashboardRoleVisibilityTest {
         Long id = institutionService.registerInstitution(
                 new RegisterInstitutionRequest(institutionRequest(), "Manager", managerPhone,
                         email(), LanguageCode.EN), ADMIN);
+        if (userRepository.findByPhone(managerPhone).orElseThrow().isMustChangePassword()) {
+            accountService.completeRequiredPasswordChange(managerPhone, "TestChangedPass123!");
+        }
         return id;
     }
 
@@ -501,6 +587,13 @@ class DashboardRoleVisibilityTest {
                         ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
                         "National ID", "-degree", "ref-1", 0, 24,
                         "No-show rule", 24));
+        Long providerUserId = providerManagementService.listInstitutionProviders(institutionId, managerPhone)
+                .stream().filter(provider -> provider.id().equals(providerId))
+                .findFirst().orElseThrow().userId();
+        var providerUser = userRepository.findById(providerUserId).orElseThrow();
+        if (providerUser.isMustChangePassword()) {
+            accountService.completeRequiredPasswordChange(providerUser.getPhone(), "TestChangedPass123!");
+        }
         providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
         return providerId;
     }

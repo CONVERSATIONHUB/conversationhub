@@ -70,6 +70,10 @@ public class AvailabilityService {
         if (request.capacity() < slot.getBookedCount()) {
             throw new IllegalArgumentException("Capacity cannot be less than booked count");
         }
+        if (Boolean.TRUE.equals(request.blocked()) && slot.getBookedCount() > 0) {
+            throw new IllegalStateException(
+                    "A slot with existing appointment requests cannot be blocked");
+        }
         if (slot.getBookedCount() > 0
                 && (!Objects.equals(slot.getStartTime(), request.startTime())
                 || !Objects.equals(slot.getEndTime(), request.endTime()))) {

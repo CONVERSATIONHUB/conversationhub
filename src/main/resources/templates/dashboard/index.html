@@ -253,7 +253,7 @@
         </div>
 
         <div class="space-y-6">
-            <div id="workspace-notifications" th:if="${ui.account}" class="glass rounded-[2rem] p-6 fade-up-delay-2">
+            <div id="workspace-notifications" th:if="${ui.account}" hidden tabindex="-1" class="glass scroll-mt-24 rounded-[2rem] p-6 fade-up-delay-2">
                 <h2 class="font-display text-2xl mb-5" th:text="#{dashboard.notifications}">Notifications</h2>
                 <div class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
                     <div th:each="n : ${notifications}" class="rounded-2xl border p-4 transition"
@@ -270,7 +270,7 @@
                 </div>
             </div>
 
-            <div id="workspace-account" th:if="${ui.account}" class="brand-panel rounded-[2rem] p-6 text-white shadow-soft">
+            <div id="workspace-account" th:if="${ui.account}" hidden tabindex="-1" class="brand-panel scroll-mt-24 rounded-[2rem] p-6 text-white shadow-soft">
                 <h2 class="font-display text-2xl" th:text="#{dashboard.account}">Account</h2>
                 <div class="mt-5 space-y-3 text-sm">
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60">Role</span><span class="font-medium text-right" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">ROLE</span></div>
@@ -298,34 +298,9 @@
                 </ul>
             </div>
 
-            <div th:if="${ui.institutionStaff or ui.institutionManage}" class="glass rounded-[2rem] p-6">
-                <h2 class="font-display text-xl mb-3">Institution functions</h2>
-                <ul class="space-y-2 text-sm text-ink/70">
-                    <li th:if="${ui.hasPermission('BOOKING_VIEW')}">View appointments within your assigned provider scope.</li>
-                    <li th:if="${ui.bookingDecide}">Approve, reject or complete appointments within your assigned provider scope.</li>
-                    <li th:if="${ui.hasPermission('REPORT_VIEW')}">View institution reports within your assigned provider scope.</li>
-                    <li th:if="${ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('ROLE_MANAGE')}">Administer institution staff and roles.</li>
-                    <li th:if="${ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')}">Manage or verify institution providers.</li>
-                    <li th:if="${ui.hasPermission('AUDIT_VIEW')}">Review institution audit entries.</li>
-                </ul>
-                <form th:if="${isPrimaryManager and !#lists.isEmpty(institutionManagers)}"
-                      th:action="@{'/dashboard/institutions/' + ${institutionId} + '/primary-manager'}"
-                      method="post" class="mt-5 border-t border-ink/10 pt-5">
-                    <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <label class="block text-sm font-medium text-ink" for="primaryManagerTarget">Transfer Primary Manager authority</label>
-                    <div class="mt-2 flex flex-col gap-3 sm:flex-row">
-                        <select id="primaryManagerTarget" name="targetUserId" class="field min-w-0 flex-1" required>
-                            <option value="">Select an active Manager</option>
-                            <option th:each="manager : ${institutionManagers}"
-                                    th:value="${manager.id}" th:text="${manager.name}">Manager</option>
-                        </select>
-                        <button type="submit" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Transfer</button>
-                    </div>
-                </form>
-            </div>
         </div>
     </div>
-    <div th:if="${!ui.bookings and !ui.institutionProviders and !ui.pendingApprovals and !ui.adminManage and !ui.audit and !ui.institutionManage}"
+    <div th:if="${!ui.bookings and !ui.institutionProviders and !ui.pendingApprovals and !ui.adminManage and !ui.audit and !ui.institutionManage and !ui.hasPermission('REPORT_EXPORT')}"
          class="glass rounded-[2rem] p-6 text-sm text-ink/60" th:text="#{dashboard.noWorkspaceAccess}">No workspace sections are available for your current role.</div>
 </section>
 </div>
