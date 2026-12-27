@@ -22,8 +22,6 @@
                             <h2 class="font-display text-xl" th:text="${inst.name}">Institution</h2>
                             <p class="mt-1 text-sm text-ink/55" th:text="${inst.type + ' · ' + (inst.location != null ? inst.location : 'Location not provided')}">Type · Location</p>
                             <p class="mt-1 text-xs text-ink/50" th:text="${inst.status}">PENDING</p>
-                            <p class="mt-3 text-sm text-ink/65" th:if="${inst.contactPhone != null}" th:text="${'Business contact: ' + inst.contactPhone}">Business contact</p>
-                            <p class="text-sm text-ink/65" th:if="${inst.contactEmail != null}" th:text="${inst.contactEmail}">contact@example.test</p>
                         </div>
                         <a th:href="@{'/dashboard/admin/institutions/' + ${inst.id} + '/history'}" class="text-sm font-semibold text-brand">Decision history</a>
                     </div>

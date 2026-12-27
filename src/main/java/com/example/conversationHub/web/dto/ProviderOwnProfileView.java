@@ -3,7 +3,6 @@ package com.example.conversationHub.web.dto;
 import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
-import com.example.conversationHub.domain.enums.VerificationStatus;
 
 public record ProviderOwnProfileView(
         Long id,
@@ -20,12 +19,9 @@ public record ProviderOwnProfileView(
         ServiceCategory category,
         String serviceType,
         ServiceMode serviceMode,
-        VerificationStatus verificationStatus,
         ProviderLifecycleStatus lifecycleStatus,
         boolean active,
         boolean published,
-        boolean pendingReverification,
-        String latestDecisionReason,
         Integer responseDeadlineHours,
         String cancellationRule,
         Integer minLeadTimeHours,

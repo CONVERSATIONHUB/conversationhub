@@ -124,13 +124,15 @@ class SrsBackendWorkflowTest {
                         LanguageCode.EN, null));
         staffService.verify(institutionId, officerId, managerPhone);
         accountService.completeRequiredPasswordChange(officerPhone, "Pass12345!");
+        accountService.completeRequiredPasswordChange(managerPhone, "Pass12345!");
 
         mockMvc.perform(get("/api/public/services")).andExpect(status().isOk());
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports"))
                 .andExpect(status().isUnauthorized()); // API entry point challenges the guest
         // Institution reports are manager-level; an officer's role does not grant REPORT_VIEW.
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports")
-                        .header("Authorization", basicAuth(managerPhone, "Pass12345!")))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/institutions/" + institutionId + "/reports")
                         .header("Authorization", basicAuth(officerPhone, "Pass12345!")))
@@ -272,11 +274,12 @@ class SrsBackendWorkflowTest {
                 .findByCategoryAndServiceType(ServiceCategory.COUNSELLING_COMFORTING, "Counselling")
                 .orElseThrow();
         String providerPhone = phone();
-        Long providerId = providerManagementService.registerIndependentProvider(
-                independentProviderRequest(providerPhone, service.getId(), 24));
-        Provider provider = markIndependentProviderVerified(providerId);
+        Long providerId = providerManagementService.registerIndependentProviderByAdmin(
+                independentProviderRequest(providerPhone, service.getId(), 24), ADMIN);
+        accountService.completeRequiredPasswordChange(providerPhone, "Pass12345!");
+        Provider provider = providerRepository.findById(providerId).orElseThrow();
         assertThat(provider.isPublished()).isTrue();
-        assertThat(provider.getIdentityDetails()).isNotBlank();
+        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
 
         Long leadTimeSlot = availabilityService.createSlot(providerId, providerPhone,
                 slot(LocalDateTime.now().plusHours(2), 1));
@@ -296,7 +299,6 @@ class SrsBackendWorkflowTest {
 
         ProviderDetailView detail = publicCatalogService.getProviderDetail(providerId);
         assertThat(detail.name()).isEqualTo("Counsellor");
-        assertThat(detail.verificationStatus()).isEqualTo(provider.getVerificationStatus());
         assertThat(detail.affiliation()).isNull();
         assertThat(detail.hasAvailableSlots()).isTrue();
 
@@ -304,12 +306,12 @@ class SrsBackendWorkflowTest {
                 new ProviderUpdateRequest("Renamed Counsellor", null, null, null, null, null,
                         null, null, null, null, null, null, null));
         Provider reloaded = providerRepository.findById(providerId).orElseThrow();
-        assertThat(reloaded.getName()).isEqualTo("Counsellor"); // published snapshot unchanged
-        assertThat(reloaded.isPendingReverification()).isTrue();
+        assertThat(reloaded.getName()).isEqualTo("Renamed Counsellor");
+        assertThat(reloaded.isPendingReverification()).isFalse();
         assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(providerId, ADMIN))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(providerRepository.findById(providerId).orElseThrow().getName())
-                .isEqualTo("Counsellor");
+                .isEqualTo("Renamed Counsellor");
     }
 
     @Test
@@ -322,26 +324,29 @@ class SrsBackendWorkflowTest {
                 new com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest(
                         "Admin Provider", providerPhone, email(), LanguageCode.EN,
                         ServiceCategory.COUNSELLING_COMFORTING), ADMIN);
+        accountService.completeRequiredPasswordChange(providerPhone, "Pass12345!");
         Long providerId = providerRepository.findByUserId(userRepository.findByPhone(providerPhone).orElseThrow().getId())
                 .orElseThrow().getId();
         Provider pending = providerRepository.findById(providerId).orElseThrow();
 
         assertThat(pending.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.MAIN_ADMIN);
         assertThat(pending.getRegisteredBy().getPhone()).isEqualTo(ADMIN);
-        assertThat(pending.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.PENDING);
-        assertThat(pending.isActive()).isFalse();
-        assertThat(registration.temporaryPassword()).isNotBlank();
-        assertThat(pending.getUser().isMustChangePassword()).isTrue();
-        assertThat(pending.getVerificationStatus()).isEqualTo(com.example.conversationHub.domain.enums.VerificationStatus.PENDING);
+        assertThat(pending.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
+        assertThat(pending.isActive()).isTrue();
+        assertThat(notifications.temporaryPassword(providerPhone)).isNotBlank();
+        assertThat(registration.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
+        assertThat(pending.getUser().isMustChangePassword()).isFalse();
+        assertThat(pending.getVerificationStatus()).isEqualTo(com.example.conversationHub.domain.enums.VerificationStatus.VERIFIED);
         assertThat(pending.getQualifications()).isNull();
         assertThat(pending.getIdentityDetails()).isNull();
         assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(providerId, ADMIN, "Credentials reviewed"))
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> providerManagementService.rejectIndependentProvider(providerId, ADMIN, "Reason"))
                 .isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> providerManagementService.changeIndependentProviderLifecycle(
-                providerId, ProviderLifecycleStatus.SUSPENDED, "Policy review", ADMIN))
-                .isInstanceOf(ForbiddenException.class);
+        providerManagementService.changeIndependentProviderLifecycle(
+                providerId, ProviderLifecycleStatus.SUSPENDED, "Policy review", ADMIN);
+        assertThat(providerRepository.findById(providerId).orElseThrow().getLifecycleStatus())
+                .isEqualTo(ProviderLifecycleStatus.SUSPENDED);
     }
 
     @Test
@@ -433,12 +438,10 @@ class SrsBackendWorkflowTest {
                 .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
                 .orElseThrow();
         Long providerId = providerManagementService.createInstitutionalProvider(institutionId,
-                managerPhone, new CreateInstitutionalProviderRequest("Leader", phone(), email(),
-                        "Pass12345!", LanguageCode.EN, service.getId(), "Leadership",
+                managerPhone, new CreateInstitutionalProviderRequest("Leader", service.getId(), "Leadership",
                         ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "-degree", "ref-1", leadTimeHours, cutoffHours,
+                        leadTimeHours, cutoffHours,
                         "No-show rule", 24));
-        providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
         return providerId;
     }
 

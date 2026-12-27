@@ -3,12 +3,42 @@
       th:replace="~{fragments/layout :: page('Institution operations - ' + #{app.name}, ~{::#institutionOperations})}">
 <main id="institutionOperations" class="workspace-main py-8 lg:py-10"
       th:attr="data-institution-id=${institutionId},
+               data-is-primary-manager=${isPrimaryManager},
+               data-staff-loading=#{institution.staff.loading},
+               data-staff-empty=#{institution.staff.empty},
+               data-staff-no-results=#{institution.staff.noResults},
+               data-staff-load-error=#{institution.staff.loadError},
+               data-staff-details=#{institution.staff.details},
+               data-staff-hide-details=#{institution.staff.hideDetails},
+               data-staff-email=#{institution.staff.email},
+               data-staff-phone=#{institution.staff.phone},
+               data-staff-role=#{institution.staff.role},
+               data-staff-membership=#{institution.staff.membership},
+               data-staff-verification=#{institution.staff.verification},
+               data-staff-active=#{institution.staff.active},
+               data-staff-inactive=#{institution.staff.inactive},
+               data-staff-verified=#{institution.staff.verified},
+               data-staff-pending=#{institution.staff.pending},
+               data-staff-no-role=#{institution.staff.noRole},
+               data-staff-verify-action=#{institution.staff.verifyAction},
+               data-staff-reject-action=#{institution.staff.rejectAction},
+               data-staff-remove-action=#{institution.staff.removeAction},
+               data-staff-change-role=#{institution.staff.changeRole},
+               data-staff-current-role=#{institution.staff.currentRole},
+               data-staff-update-role=#{institution.staff.updateRole},
+               data-staff-provider-scope=#{institution.staff.providerScope},
+               data-staff-save-provider-scope=#{institution.staff.saveProviderScope},
+               data-staff-verify-success=#{institution.staff.verifySuccess},
+               data-staff-reject-success=#{institution.staff.rejectSuccess},
+               data-staff-remove-success=#{institution.staff.removeSuccess},
+               data-staff-role-success=#{institution.staff.roleSuccess},
+               data-staff-provider-success=#{institution.staff.providerSuccess},
+               data-staff-remove-confirm=#{institution.staff.removeConfirm},
                data-can-manage-profile=${canManageProfile},
                data-can-manage-staff=${canManageStaff},
                data-can-manage-roles=${canManageRoles},
                data-can-view-providers=${canViewProviders},
                data-can-manage-providers=${canManageProviders},
-               data-can-verify-providers=${canVerifyProviders},
                data-can-manage-schedules=${canManageSchedules},
                data-can-view-bookings=${canViewBookings},
                data-can-manage-appointments=${canManageAppointments},
@@ -16,16 +46,82 @@
                data-can-cancel-bookings=${canCancelBookings}">
     <header class="glass flex flex-col gap-5 rounded-[2rem] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
         <div>
-            <p class="section-badge">INSTITUTION WORKSPACE</p>
-            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl">Institution operations</h1>
+            <p class="section-badge" th:text="#{institution.overview.badge}">INSTITUTION WORKSPACE</p>
+            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="#{institution.overview.workspace}">Institution workspace</h1>
             <p id="institutionNameHeading" class="mt-2 text-ink/60" th:text="${institutionName}">Institution</p>
-            <p class="mt-2 max-w-2xl text-sm text-ink/60">Manage only the profile, staff, roles, providers, schedules, and appointments allowed by your assigned institution permissions.</p>
+            <p class="mt-2 max-w-2xl text-sm text-ink/60" th:text="#{institution.overview.pageDescription}">Manage the institution features allowed by your assigned permissions.</p>
         </div>
-        <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Back to dashboard</a>
+        <a th:href="@{/dashboard/institution}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{institution.overview.back}">Institution overview</a>
     </header>
 
     <div id="institutionOpsFeedback" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm font-medium" role="status" aria-live="polite"></div>
     <div class="mt-6 grid gap-6">
+        <section id="institution-overview" data-institution-operation="overview" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionOverviewTitle">
+            <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div class="min-w-0">
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand" th:text="#{institution.overview.eyebrow}">OVERVIEW</p>
+                    <h2 id="institutionOverviewTitle" class="font-display mt-2 text-2xl text-ink sm:text-3xl">
+                        <span th:text="#{dashboard.welcome}">Welcome</span>, <span th:text="${me.name}">User</span>
+                    </h2>
+                    <p class="mt-2 text-sm text-ink/60" th:text="#{institution.overview.intro}">A quick view of your institution workspace and the tools available to your role.</p>
+                    <dl class="mt-5 grid gap-3 sm:grid-cols-2">
+                        <div class="rounded-xl border border-ink/10 bg-cream/50 px-4 py-3">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-ink/50" th:text="#{institution.overview.institution}">Institution</dt>
+                            <dd class="mt-1 font-semibold text-ink" th:text="${institutionName}">Institution name</dd>
+                        </div>
+                        <div class="rounded-xl border border-ink/10 bg-cream/50 px-4 py-3">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-ink/50" th:text="#{institution.overview.type}">Institution type</dt>
+                            <dd class="mt-1 font-semibold text-ink" th:text="${#messages.msg('institution.type.' + institutionDetails.type.name())}">Type</dd>
+                        </div>
+                        <div class="rounded-xl border border-ink/10 bg-cream/50 px-4 py-3 sm:col-span-2">
+                            <dt class="text-xs font-semibold uppercase tracking-wide text-ink/50" th:text="#{institution.overview.role}">Your institution role</dt>
+                            <dd class="mt-1 font-semibold text-ink" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">Role</dd>
+                        </div>
+                    </dl>
+                </div>
+                <nav class="grid shrink-0 gap-2 sm:grid-cols-2 lg:w-64 lg:grid-cols-1" th:attr="aria-label=#{institution.overview.quickActions}">
+                    <a th:if="${canManageStaff}" href="#institution-staff" data-institution-operation-link="staff" class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.registerStaff}">Register staff</a>
+                    <a th:if="${canManageProviders}" href="#institution-providers" data-institution-operation-link="providers" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.addProvider}">Add institutional provider</a>
+                    <a th:if="${canManageSchedules and canViewProviders}" href="#institution-schedules" data-institution-operation-link="schedules" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageSchedules}">Manage schedules</a>
+                    <a th:if="${canViewBookings or canManageAppointments}" href="#institution-appointments" data-institution-operation-link="appointments" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
+                    <a th:if="${canManageProfile}" href="#institution-profile" data-institution-operation-link="profile" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageProfile}">Manage institution profile</a>
+                    <a th:if="${canViewReports or canExportReports}" href="#institution-reports" data-institution-operation-link="reports" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewReports}">View reports</a>
+                </nav>
+            </div>
+
+            <section th:if="${canViewProviders or canViewReports}" class="mt-7 border-t border-ink/10 pt-6" aria-labelledby="institutionStatsTitle">
+                <h3 id="institutionStatsTitle" class="font-display text-xl text-ink" th:text="#{institution.overview.statistics}">Institution statistics</h3>
+                <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <article th:if="${canViewProviders}" class="rounded-2xl border border-ink/10 bg-cream/50 p-4">
+                        <p class="text-sm text-ink/55" th:text="#{institution.overview.totalProviders}">Total institutional providers</p>
+                        <strong class="mt-1 block font-display text-3xl text-ink" th:text="${#lists.size(institutionProviders)}">0</strong>
+                    </article>
+                    <article th:if="${canViewReports}" class="rounded-2xl border border-ink/10 bg-cream/50 p-4">
+                        <p class="text-sm text-ink/55" th:text="#{institution.overview.totalAppointments}">Total appointments</p>
+                        <strong class="mt-1 block font-display text-3xl text-ink" th:text="${institutionStats.requestCount}">0</strong>
+                    </article>
+                    <article th:if="${canViewReports}" class="rounded-2xl border border-ink/10 bg-cream/50 p-4">
+                        <p class="text-sm text-ink/55" th:text="#{institution.overview.pendingAppointments}">Pending appointment requests</p>
+                        <strong class="mt-1 block font-display text-3xl text-ink" th:text="${institutionStats.pendingCount}">0</strong>
+                    </article>
+                    <article th:if="${canViewReports}" class="rounded-2xl border border-ink/10 bg-cream/50 p-4">
+                        <p class="text-sm text-ink/55" th:text="#{institution.overview.confirmedAppointments}">Confirmed appointments</p>
+                        <strong class="mt-1 block font-display text-3xl text-ink" th:text="${institutionStats.bookingsByStatus['CONFIRMED'] != null ? institutionStats.bookingsByStatus['CONFIRMED'] : 0}">0</strong>
+                    </article>
+                </div>
+            </section>
+
+            <section th:if="${canViewBookings or canManageAppointments}" class="mt-6 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:p-5" aria-labelledby="institutionAppointmentsPreviewTitle">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 id="institutionAppointmentsPreviewTitle" class="font-display text-lg text-ink" th:text="#{institution.overview.appointmentsTitle}">Appointments at a glance</h3>
+                        <p class="mt-1 max-w-2xl text-sm text-ink/60" th:text="#{institution.overview.appointmentsUnavailable}">Day-based appointment summaries are not available in the current overview data.</p>
+                    </div>
+                    <a href="#institution-appointments" data-institution-operation-link="appointments" class="btn-soft shrink-0 rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
+                </div>
+            </section>
+        </section>
+
         <section id="institution-profile" data-institution-operation="profile" th:if="${canManageProfile}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProfileTitle">
             <div class="mb-5">
                 <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">INSTITUTION PROFILE</p>
@@ -92,7 +188,27 @@
                 <p class="text-xs leading-relaxed text-ink/55 sm:col-span-2">A generated temporary password is sent through the configured notification channel. It is never shown on this page. New staff must change it at first sign-in.</p>
                 <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Add staff member</button>
             </form>
-            <div id="staffList" class="mt-4 space-y-3" aria-live="polite"></div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+                <label class="block text-sm font-medium text-ink" for="staffSearch">
+                    <span th:text="#{institution.staff.search}">Search staff</span>
+                    <input id="staffSearch" class="field mt-1 w-full" type="search" autocomplete="off"
+                           th:attr="placeholder=#{institution.staff.searchPlaceholder},aria-label=#{institution.staff.search}"
+                           placeholder="Name, email or phone">
+                </label>
+                <label class="block text-sm font-medium text-ink" for="staffStatusFilter">
+                    <span class="sr-only" th:text="#{institution.staff.filterLabel}">Filter staff by status</span>
+                    <select id="staffStatusFilter" class="field w-full">
+                        <option value="all" th:text="#{institution.staff.filterAll}">All staff</option>
+                        <option value="active" th:text="#{institution.staff.filterActive}">Active</option>
+                        <option value="inactive" th:text="#{institution.staff.filterInactive}">Inactive</option>
+                    </select>
+                </label>
+            </div>
+            <p th:if="${isPrimaryManager}" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+               th:text="#{institution.staff.primaryManagerRemovalNote}">Remove is unavailable while you are Primary Manager. Transfer primary authority to another eligible Manager before your Primary Manager membership can be removed.</p>
+            <div id="staffList" class="mt-4 space-y-3" aria-live="polite" aria-busy="true">
+                <p class="py-3 text-sm text-ink/55" th:text="#{institution.staff.loading}">Loading staff…</p>
+            </div>
         </section>
 
         <section id="institution-roles" data-institution-operation="roles" th:if="${canManageRoles}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionRolesTitle">
@@ -119,36 +235,22 @@
             <div id="roleList" class="mt-4 space-y-3" aria-live="polite"></div>
         </section>
 
-        <section id="institution-providers" data-institution-operation="providers" th:if="${canViewProviders or canManageProviders or canVerifyProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProvidersTitle">
+        <section id="institution-providers" data-institution-operation="providers" th:if="${canViewProviders or canManageProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProvidersTitle">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROVIDERS</p>
                     <h2 id="institutionProvidersTitle" class="font-display mt-1 text-2xl text-ink"
-                        th:text="${canManageProviders or canVerifyProviders} ? 'Institutional providers' : 'Providers in your scope'">Institutional providers</h2>
+                        th:text="${canManageProviders} ? 'Institutional providers' : 'Providers in your scope'">Institutional providers</h2>
                 </div>
                 <button id="refreshProviders" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
             </div>
-            <p class="text-sm text-ink/60">Manage institutional providers separately from operational staff. Profile changes to verified fields wait for re-verification before updating the published snapshot.</p>
+            <p class="text-sm text-ink/60">Create and manage provider records for your institution. Institutions are responsible for the qualifications and permissions required for their services.</p>
 
             <details th:if="${canManageProviders}" class="mt-4 rounded-2xl border border-brand/15 bg-brand/[.04] p-4">
                 <summary class="cursor-pointer text-sm font-semibold text-brand">Add institutional provider</summary>
                 <form id="createProviderForm" class="mt-4 grid gap-3 sm:grid-cols-2">
                     <label class="text-sm font-medium text-ink">Full name
                         <input class="field mt-1 w-full" name="name" required maxlength="150">
-                    </label>
-                    <label class="text-sm font-medium text-ink">Phone
-                        <input class="field mt-1 w-full" name="phone" required maxlength="30">
-                    </label>
-                    <label class="text-sm font-medium text-ink">Email <span class="text-ink/45">(optional)</span>
-                        <input class="field mt-1 w-full" name="email" type="email" maxlength="150">
-                    </label>
-                    <label class="text-sm font-medium text-ink">Initial password
-                        <input class="field mt-1 w-full" name="password" type="password" minlength="8" maxlength="100" required autocomplete="new-password">
-                    </label>
-                    <label class="text-sm font-medium text-ink">Language
-                        <select class="field mt-1 w-full" name="languageCode" required>
-                            <option th:each="lang : ${languages}" th:value="${lang}" th:text="${lang}">EN</option>
-                        </select>
                     </label>
                     <label class="text-sm font-medium text-ink">Service
                         <select class="field mt-1 w-full" name="serviceId" required>
@@ -193,17 +295,8 @@
                     <label class="text-sm font-medium text-ink">No-show restriction (hours)
                         <input class="field mt-1 w-full" name="noShowRestrictionHours" type="number" min="0" value="24">
                     </label>
-                    <label class="text-sm font-medium text-ink">Document reference
-                        <input class="field mt-1 w-full" name="documentReference" maxlength="500">
-                    </label>
                     <label class="text-sm font-medium text-ink sm:col-span-2">No-show rule
                         <input class="field mt-1 w-full" name="noShowRule" maxlength="500">
-                    </label>
-                    <label class="text-sm font-medium text-ink sm:col-span-2">Identity details
-                        <textarea class="field mt-1 w-full" name="identityDetails" rows="2" maxlength="2000"></textarea>
-                    </label>
-                    <label class="text-sm font-medium text-ink sm:col-span-2">Qualifications
-                        <textarea class="field mt-1 w-full" name="qualifications" rows="2" maxlength="2000"></textarea>
                     </label>
                     <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Create provider</button>
                 </form>

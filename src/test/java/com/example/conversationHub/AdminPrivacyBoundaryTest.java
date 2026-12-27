@@ -128,13 +128,26 @@ class AdminPrivacyBoundaryTest {
         Long institutionId = createApprovedInstitution(managerPhone);
         Long providerId = createVerifiedProvider(institutionId, managerPhone);
         createBooking(providerId, managerPhone);
+        AppUser seeker = userRepository.findAll().stream()
+                .filter(user -> user.getAccountType() == AccountType.SEEKER)
+                .findFirst()
+                .orElseThrow();
+        Long seekerId = seeker.getId();
+        String seekerPhone = seeker.getPhone();
 
         String users = mockMvc.perform(get("/api/admin/users")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(users)
-                .doesNotContain("test-admin@example.test", ADMIN, managerPhone, "Personal appointment note");
+                .doesNotContain("test-admin@example.test", ADMIN, managerPhone, "Personal appointment note",
+                        "\"accountType\":\"SEEKER\"", "\"id\":" + seekerId);
+        String seekerFilter = mockMvc.perform(get("/api/admin/users")
+                        .param("accountType", "SEEKER")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(seekerFilter).doesNotContain("\"accountType\":\"SEEKER\"", "\"id\":" + seekerId);
 
         String report = mockMvc.perform(get("/api/admin/reports/platform")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
@@ -143,7 +156,93 @@ class AdminPrivacyBoundaryTest {
         assertThat(report)
                 .contains("institutionCount", "providerCount", "providersRegisteredByCurrentAdmin")
                 .doesNotContain("bookingId", "seekerPhone", "seekerEmail",
-                        "Personal appointment note", managerPhone);
+                        "Personal appointment note", managerPhone, seekerPhone);
+    }
+
+    @Test
+    void mainAdminCannotBrowseOrManageInstitutionManagerAccountRecords() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = createApprovedInstitution(managerPhone);
+        AppUser manager = userRepository.findByPhone(managerPhone).orElseThrow();
+        var admin = user(ADMIN).roles(AccountType.MAIN_ADMIN.name());
+
+        String accounts = mockMvc.perform(get("/api/admin/users").with(admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(accounts).doesNotContain(managerPhone, "\"id\":" + manager.getId(),
+                "\"accountType\":\"CENTER_MANAGER\"");
+
+        mockMvc.perform(post("/api/admin/users/" + manager.getId() + "/active")
+                        .with(admin).with(csrf())
+                        .contentType("application/json").content("{\"active\":false}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/users/" + manager.getId() + "/role")
+                        .with(admin).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"accountType\":\"MAIN_ADMIN\",\"roleName\":\"MAIN_ADMIN\"}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(institutionRepository.findById(institutionId).orElseThrow().getManager().getId())
+                .isEqualTo(manager.getId());
+        assertThat(userRepository.findById(manager.getId()).orElseThrow().isActive()).isTrue();
+    }
+
+    @Test
+    void adminInstitutionListingOmitsManagerIdentityAndContactFields() throws Exception {
+        String managerPhone = phone();
+        String contactPhone = phone();
+        String contactEmail = email();
+        Long institutionId = institutionService.registerInstitution(
+                new RegisterInstitutionRequest(
+                        new InstitutionRequest("Governance Only Institution", InstitutionType.GOVERNMENT,
+                                "Ilala", "Tanzania", "Dar es Salaam", contactPhone, contactEmail,
+                                "Private staff address",
+                                java.util.Set.of(ServiceCategory.INSTITUTIONAL)),
+                        "Hidden Manager Name", managerPhone, email(), LanguageCode.EN),
+                ADMIN);
+        AppUser manager = userRepository.findByPhone(managerPhone).orElseThrow();
+        assertThat(manager.getName()).isEqualTo("Hidden Manager Name");
+
+        var admin = user(ADMIN).roles(AccountType.MAIN_ADMIN.name());
+        String institutions = mockMvc.perform(get("/api/admin/institutions").with(admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(institutions)
+                .contains("Governance Only Institution", "\"id\":" + institutionId,
+                        "\"status\":\"ACTIVE\"", "createdAt")
+                .doesNotContain("Hidden Manager Name", managerPhone, contactPhone, contactEmail,
+                        "Private staff address", "managerName", "contactPhone", "contactEmail",
+                        "contactAddress");
+
+        String byStatus = mockMvc.perform(get("/api/admin/institutions")
+                        .param("status", "ACTIVE")
+                        .with(admin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(byStatus)
+                .doesNotContain("Hidden Manager Name", "managerName", "contactPhone");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/admin/institutions/" + institutionId + "/status")
+                        .with(admin)
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"status\":\"SUSPENDED\",\"reason\":\"privacy boundary check\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/admin/institutions/" + institutionId + "/status")
+                        .with(admin)
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"status\":\"ACTIVE\",\"reason\":\"reactivate\"}"))
+                .andExpect(status().isOk());
+
+        accountService.completeRequiredPasswordChange(managerPhone, "NewManagerPassword123!");
+        String managerPage = mockMvc.perform(get("/dashboard/institution")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(managerPage).contains(contactPhone, contactEmail, "Governance Only Institution");
     }
 
     @Test
@@ -151,8 +250,8 @@ class AdminPrivacyBoundaryTest {
         String managerPhone = phone();
         InstitutionRegistrationResult registration = createPendingInstitution(managerPhone);
         Long institutionId = registration.institutionId();
-        assertThat(registration.temporaryPassword()).isNotBlank();
-        assertThat(registration.managerPhone()).isEqualTo(managerPhone);
+        String temporaryPassword = notifications.temporaryPasswordIfRecorded(managerPhone);
+        assertThat(temporaryPassword).isNotBlank();
         var admin = user(ADMIN).roles(AccountType.MAIN_ADMIN.name());
 
         Institution institution = institutionRepository.findById(institutionId).orElseThrow();
@@ -163,14 +262,14 @@ class AdminPrivacyBoundaryTest {
         AppUser manager = userRepository.findByPhone(managerPhone).orElseThrow();
         assertThat(manager.isVerified()).isTrue();
         assertThat(manager.isMustChangePassword()).isTrue();
-        assertThat(passwordEncoder.matches(registration.temporaryPassword(), manager.getPasswordHash())).isTrue();
+        assertThat(passwordEncoder.matches(temporaryPassword, manager.getPasswordHash())).isTrue();
         mockMvc.perform(get("/dashboard").with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/account/change-password"));
         accountService.completeRequiredPasswordChange(managerPhone, "PermanentManagerPass123!");
         AppUser activatedManager = userRepository.findByPhone(managerPhone).orElseThrow();
         assertThat(activatedManager.isMustChangePassword()).isFalse();
-        assertThat(passwordEncoder.matches(registration.temporaryPassword(), activatedManager.getPasswordHash())).isFalse();
+        assertThat(passwordEncoder.matches(temporaryPassword, activatedManager.getPasswordHash())).isFalse();
         mockMvc.perform(get("/dashboard").with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
                 .andExpect(status().isOk());
         var managerMembership = membershipRepository
@@ -182,11 +281,10 @@ class AdminPrivacyBoundaryTest {
                 .containsExactlyInAnyOrder(ServiceCategory.INSTITUTIONAL,
                         ServiceCategory.HEALTHCARE, ServiceCategory.COUNSELLING_COMFORTING,
                         ServiceCategory.PASTORAL);
-        assertThat(notifications.temporaryPasswordIfRecorded(managerPhone)).isNull();
         String laterInstitutionResponse = mockMvc.perform(get("/api/admin/institutions").with(admin))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(laterInstitutionResponse).doesNotContain(registration.temporaryPassword());
+        assertThat(laterInstitutionResponse).doesNotContain(temporaryPassword, managerPhone);
 
         mockMvc.perform(post("/api/admin/institutions/" + institutionId + "/reject")
                         .with(admin)
@@ -195,7 +293,7 @@ class AdminPrivacyBoundaryTest {
     }
 
     @Test
-    void adminInstitutionRegistrationWorksWithoutSendingAndShowsTemporaryCredentialOnce() throws Exception {
+    void adminInstitutionRegistrationSendsCredentialToManagerWithoutReturningIt() throws Exception {
         String managerPhone = phone();
         var result = mockMvc.perform(post("/dashboard/admin/institutions/register")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name()))
@@ -215,18 +313,14 @@ class AdminPrivacyBoundaryTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn();
 
-        String temporaryPassword = (String) result.getModelAndView().getModel()
-                .get("managerTemporaryPassword");
-        assertThat(temporaryPassword).isNotBlank();
-        assertThat(result.getModelAndView().getModel().get("managerPhone")).isEqualTo(managerPhone);
-        assertThat(result.getFlashMap().containsKey("managerTemporaryPassword")).isFalse();
+        assertThat(result.getModelAndView().getModel()).doesNotContainKeys("managerTemporaryPassword", "managerPhone");
         assertThat(result.getResponse().getContentAsString())
-                .contains(temporaryPassword, "copyTemporaryManagerPassword");
+                .contains("sent directly to the manager").doesNotContain(managerPhone, "temporaryManagerPassword");
+        String temporaryPassword = notifications.temporaryPasswordIfRecorded(managerPhone);
+        assertThat(temporaryPassword).isNotBlank();
         AppUser manager = userRepository.findByPhone(managerPhone).orElseThrow();
         assertThat(manager.isMustChangePassword()).isTrue();
         assertThat(passwordEncoder.matches(temporaryPassword, manager.getPasswordHash())).isTrue();
-        assertThat(notifications.temporaryPasswordIfRecorded(managerPhone)).isNull();
-
         String subsequentPage = mockMvc.perform(get("/dashboard/admin/institutions")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
@@ -301,13 +395,30 @@ class AdminPrivacyBoundaryTest {
         mockMvc.perform(get("/dashboard/admin").with(admin)).andExpect(status().isOk());
         mockMvc.perform(get("/dashboard/admin/institutions").with(admin)).andExpect(status().isOk());
         mockMvc.perform(get("/dashboard/admin/providers").with(admin)).andExpect(status().isOk());
-        mockMvc.perform(get("/dashboard/admin/providers/" + providerId).with(admin)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/dashboard/admin/providers/" + providerId).with(admin)).andExpect(status().isNotFound());
         mockMvc.perform(get("/dashboard/admin/users").with(admin)).andExpect(status().isOk());
         mockMvc.perform(get("/dashboard/admin/reports").with(admin)).andExpect(status().isOk());
         String providerResponse = mockMvc.perform(get("/api/admin/providers").with(admin))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(providerResponse).doesNotContain(providerPhone, providerEmail, "Pending Provider", "identityDetails", "qualifications");
+        assertThat(providerResponse)
+                .contains("totalProviders", "registeredByCurrentAdmin", "byCategory", "byLifecycleStatus")
+                .doesNotContain(providerPhone, providerEmail, "Pending Provider", "identityDetails",
+                        "qualifications", "\"id\":" + providerId, "\"name\":");
+        mockMvc.perform(get("/api/admin/providers/" + providerId + "/verification").with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/admin/providers/" + providerId + "/documents").with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/admin/providers/" + providerId + "/documents/1").with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/providers/" + providerId + "/availability").with(admin))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/providers/" + providerId + "/deletion")
+                        .with(admin)
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"deletionType\":\"PARTIAL\"}"))
+                .andExpect(status().isForbidden());
     }
 
     private Long createPendingIndependentProvider(String providerPhone, String providerEmail) {
@@ -347,13 +458,10 @@ class AdminPrivacyBoundaryTest {
                 .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
                 .orElseThrow();
         Long id = providerManagementService.createInstitutionalProvider(institutionId, managerPhone,
-                new CreateInstitutionalProviderRequest("Privacy Test Provider", phone(), email(),
-                        "StrongPass123!", LanguageCode.EN, service.getId(), "Counselling",
-                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "Qualification", "ref-privacy", 0, 24,
+                new CreateInstitutionalProviderRequest("Privacy Test Provider", service.getId(), "Counselling",
+                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam", 0, 24,
                         "No-show rule", 24));
-        providerManagementService.verifyInstitutionalProvider(institutionId, id, managerPhone);
-        assertThat(providerRepository.findById(id).orElseThrow().getUser().isMustChangePassword()).isTrue();
+        assertThat(providerRepository.findById(id).orElseThrow().getUser()).isNull();
         return id;
     }
 

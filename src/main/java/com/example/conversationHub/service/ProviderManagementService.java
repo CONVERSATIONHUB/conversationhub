@@ -3,10 +3,8 @@ package com.example.conversationHub.service;
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.Institution;
 import com.example.conversationHub.domain.InstitutionMembership;
-import com.example.conversationHub.domain.InstitutionRole;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.ServiceEntity;
-import com.example.conversationHub.domain.VerificationRecord;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
@@ -14,17 +12,15 @@ import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
 import com.example.conversationHub.domain.enums.ProviderRegistrationSource;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
-import com.example.conversationHub.domain.enums.VerificationDecision;
 import com.example.conversationHub.domain.enums.VerificationStatus;
+import com.example.conversationHub.domain.enums.VerificationChannel;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.BookingRepository;
-import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ProviderServiceOfferingRepository;
 import com.example.conversationHub.repository.ServiceRepository;
-import com.example.conversationHub.repository.VerificationRecordRepository;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.ManagedProviderView;
 import com.example.conversationHub.web.dto.InstitutionalProviderEditView;
@@ -66,9 +62,7 @@ public class ProviderManagementService {
     private final ProviderRepository providerRepository;
     private final ServiceRepository serviceRepository;
     private final AppUserRepository userRepository;
-    private final VerificationRecordRepository verificationRecordRepository;
     private final InstitutionRepository institutionRepository;
-    private final InstitutionMembershipRepository membershipRepository;
     private final BookingRepository bookingRepository;
     private final ProviderServiceOfferingRepository offeringRepository;
     private final AvailabilitySlotRepository slotRepository;
@@ -77,13 +71,12 @@ public class ProviderManagementService {
     private final InstitutionRoleService roleService;
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
+    private final IdentityNotificationService identityNotificationService;
 
     public ProviderManagementService(ProviderRepository providerRepository,
                                      ServiceRepository serviceRepository,
                                      AppUserRepository userRepository,
-                                     VerificationRecordRepository verificationRecordRepository,
                                      InstitutionRepository institutionRepository,
-                                     InstitutionMembershipRepository membershipRepository,
                                      BookingRepository bookingRepository,
                                      ProviderServiceOfferingRepository offeringRepository,
                                      AvailabilitySlotRepository slotRepository,
@@ -91,13 +84,12 @@ public class ProviderManagementService {
                                      InstitutionAccessService accessService,
                                      InstitutionRoleService roleService,
                                      AuditService auditService,
-                                     CurrentUserService currentUserService) {
+                                     CurrentUserService currentUserService,
+                                     IdentityNotificationService identityNotificationService) {
         this.providerRepository = providerRepository;
         this.serviceRepository = serviceRepository;
         this.userRepository = userRepository;
-        this.verificationRecordRepository = verificationRecordRepository;
         this.institutionRepository = institutionRepository;
-        this.membershipRepository = membershipRepository;
         this.bookingRepository = bookingRepository;
         this.offeringRepository = offeringRepository;
         this.slotRepository = slotRepository;
@@ -106,10 +98,11 @@ public class ProviderManagementService {
         this.roleService = roleService;
         this.auditService = auditService;
         this.currentUserService = currentUserService;
+        this.identityNotificationService = identityNotificationService;
     }
 
     public Long registerIndependentProvider(RegisterIndependentProviderRequest request) {
-        return registerIndependentProvider(request, ProviderRegistrationSource.SELF_SERVICE, null);
+        throw new ForbiddenException("Independent Providers are registered by Main Administration");
     }
 
     public Long registerIndependentProviderByAdmin(RegisterIndependentProviderRequest request,
@@ -140,13 +133,16 @@ public class ProviderManagementService {
         if (request.languageCode() == null) {
             throw new IllegalArgumentException("Preferred language is required");
         }
+        if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
+            throw new NotificationDeliveryUnavailableException();
+        }
         ServiceEntity service = serviceRepository.findByCategoryAndActiveTrue(request.category()).stream()
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("No active service is configured for this category"));
         String temporaryPassword = generateTemporaryPassword();
         AppUser user = accountService.createUser(request.name().trim(), request.phone().trim(),
                 request.email(), temporaryPassword, AccountType.INDEPENDENT_PROVIDER,
-                "INDEPENDENT_PROVIDER", request.languageCode(), null, false);
+                "INDEPENDENT_PROVIDER", request.languageCode(), null, true);
         user.setMustChangePassword(true);
 
         Provider provider = buildProvider(user, null, service, request.name().trim(), null,
@@ -156,10 +152,16 @@ public class ProviderManagementService {
         provider.setIdentityDetails(null);
         provider.setQualifications(null);
         provider.setLocation(null);
+        provider.setActive(true);
+        provider.setPublished(true);
+        provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
+        // Keep the legacy enum compatible with existing catalogue/query contracts. It no
+        // longer represents a qualification decision or a prerequisite for operation.
+        provider.setVerificationStatus(VerificationStatus.VERIFIED);
         Provider saved = linkAndSave(user, provider);
-        recordVerification(saved, null, null, VerificationDecision.PENDING, null);
+        identityNotificationService.sendTemporaryPassword(user.getPhone(), temporaryPassword);
         auditService.record(admin, "INDEPENDENT_PROVIDER_REGISTERED", "PROVIDER", saved.getId());
-        return new ProviderRegistrationResult(request.category(), temporaryPassword);
+        return new ProviderRegistrationResult(request.category());
     }
 
     @Transactional(readOnly = true)
@@ -170,9 +172,9 @@ public class ProviderManagementService {
             byCategory.put(row.getCategory() == null ? "UNKNOWN" : row.getCategory().name(), row.getCount());
         }
         Map<String, Long> byStatus = new LinkedHashMap<>();
-        for (VerificationStatus status : VerificationStatus.values()) {
+        for (ProviderLifecycleStatus status : ProviderLifecycleStatus.values()) {
             byStatus.put(status.name(), providerRepository
-                    .countByInstitutionIsNullAndVerificationStatus(status));
+                    .countByInstitutionIsNullAndLifecycleStatus(status));
         }
         return new IndependentProviderAggregateView(
                 providerRepository.countByInstitutionIsNull(),
@@ -186,36 +188,22 @@ public class ProviderManagementService {
         ServiceEntity service = requireService(request.serviceId());
         requireIndependentService(service);
 
-        AppUser user = accountService.createUser(
-                request.name(),
-                request.phone(),
-                request.email(),
-                request.password(),
-                AccountType.INDEPENDENT_PROVIDER,
-                "INDEPENDENT_PROVIDER",
-                request.languageCode(),
-                null,
-                false
-        );
+        AppUser user = accountService.createUser(request.name(), request.phone(), request.email(),
+                request.password(), AccountType.INDEPENDENT_PROVIDER, "INDEPENDENT_PROVIDER",
+                request.languageCode(), null, true);
         user.setMustChangePassword(true);
-
-        Provider provider = buildProvider(
-                user,
-                null,
-                service,
-                request.name(),
-                request.specialisation(),
-                request.serviceMode(),
-                request.responseDeadlineHours(),
-                request.cancellationRule()
-        );
+        Provider provider = buildProvider(user, null, service, request.name(), request.specialisation(),
+                request.serviceMode(), request.responseDeadlineHours(), request.cancellationRule());
         provider.setRegistrationSource(source);
         provider.setRegisteredBy(registeredBy);
-        applyRegistrationDetails(provider, request.location(), request.identityDetails(),
-                request.qualifications(), request.minLeadTimeHours(), request.cancellationCutoffHours(),
+        applyRegistrationDetails(provider, request.location(), null, null,
+                request.minLeadTimeHours(), request.cancellationCutoffHours(),
                 request.noShowRule(), request.noShowRestrictionHours());
+        provider.setActive(true);
+        provider.setPublished(true);
+        provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
+        provider.setVerificationStatus(VerificationStatus.VERIFIED);
         Provider saved = linkAndSave(user, provider);
-        recordVerification(saved, null, null, VerificationDecision.PENDING, request.documentReference());
         auditService.record(registeredBy == null ? user : registeredBy,
                 "INDEPENDENT_PROVIDER_REGISTERED", "PROVIDER", saved.getId());
         return saved.getId();
@@ -230,21 +218,8 @@ public class ProviderManagementService {
         ServiceEntity service = requireService(request.serviceId());
         requireInstitutionalService(service);
 
-        AppUser user = accountService.createUser(
-                request.name(),
-                request.phone(),
-                request.email(),
-                request.password(),
-                AccountType.INSTITUTIONAL_PROVIDER,
-                "INSTITUTIONAL_PROVIDER",
-                request.languageCode(),
-                institution,
-                false
-        );
-        user.setMustChangePassword(true);
-
         Provider provider = buildProvider(
-                user,
+                null,
                 institution,
                 service,
                 request.name(),
@@ -255,13 +230,14 @@ public class ProviderManagementService {
         );
         provider.setRegistrationSource(ProviderRegistrationSource.INSTITUTION);
         provider.setRegisteredBy(actor);
-        applyRegistrationDetails(provider, request.location(), request.identityDetails(),
-                request.qualifications(), request.minLeadTimeHours(), request.cancellationCutoffHours(),
+        applyRegistrationDetails(provider, request.location(), null,
+                null, request.minLeadTimeHours(), request.cancellationCutoffHours(),
                 request.noShowRule(), request.noShowRestrictionHours());
-        Provider saved = linkAndSave(user, provider);
-        assignProviderMembership(institution, user, actor);
-        recordVerification(saved, institution, null, VerificationDecision.PENDING,
-                request.documentReference());
+        provider.setActive(true);
+        provider.setPublished(true);
+        provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
+        provider.setVerificationStatus(VerificationStatus.VERIFIED);
+        Provider saved = providerRepository.save(provider);
         auditService.record(actor, "INSTITUTIONAL_PROVIDER_CREATED", "PROVIDER", saved.getId());
         return saved.getId();
     }
@@ -287,7 +263,31 @@ public class ProviderManagementService {
     public void changeIndependentProviderLifecycle(Long providerId, ProviderLifecycleStatus status,
                                                    String reason, String username) {
         requireAdmin(username);
-        throw new ForbiddenException("Main Administration cannot manage individual provider accounts");
+        if (status != ProviderLifecycleStatus.ACTIVE && status != ProviderLifecycleStatus.SUSPENDED) {
+            throw new IllegalArgumentException("Provider status must be ACTIVE or SUSPENDED");
+        }
+        String normalizedReason = reason == null ? null : reason.trim();
+        if (normalizedReason != null && normalizedReason.length() > 1000) {
+            throw new IllegalArgumentException("Reason must not exceed 1000 characters");
+        }
+        Provider provider = providerRepository.findById(providerId)
+                .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (provider.getInstitution() != null) {
+            throw new ForbiddenException("Main Administration cannot operate institution-managed providers");
+        }
+        AppUser admin = currentUserService.require(username);
+        provider.setLifecycleStatus(status);
+        provider.setActive(status == ProviderLifecycleStatus.ACTIVE);
+        provider.setPublished(status == ProviderLifecycleStatus.ACTIVE
+                && (provider.getUser() == null || provider.getUser().isVerified()));
+        if (provider.getUser() != null) {
+            provider.getUser().setActive(status == ProviderLifecycleStatus.ACTIVE);
+            userRepository.save(provider.getUser());
+        }
+        providerRepository.save(provider);
+        auditService.record(admin, status == ProviderLifecycleStatus.SUSPENDED
+                        ? "INDEPENDENT_PROVIDER_SUSPENDED" : "INDEPENDENT_PROVIDER_REACTIVATED",
+                "PROVIDER", provider.getId(), "status=" + status.name());
     }
 
     /** Main Admin partial deletion: disable a provider without exposing institution operations. */
@@ -303,6 +303,9 @@ public class ProviderManagementService {
                 InstitutionAccessService.PROVIDER_LIST_PERMISSIONS.toArray(InstitutionPermission[]::new));
         AppUser actor = accessService.requireUser(username);
         InstitutionMembership membership = accessService.requireMembership(institutionId, username);
+        if (actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
+            throw new ForbiddenException("Institutional providers cannot browse provider records");
+        }
         // Provider scope follows the same rule as bookings and schedules: institution-wide
         // authority or explicit assignment (plus the member's own provider profile).
         return providerRepository.findByInstitution_Id(institutionId).stream()
@@ -345,7 +348,8 @@ public class ProviderManagementService {
     }
 
     public void verifyIndependentProvider(Long providerId, String username, String reason) {
-        decideIndependent(providerId, username, true, "INDEPENDENT_PROVIDER_VERIFIED", reason);
+        requireAdmin(username);
+        throw new ForbiddenException("Qualification verification is not a platform workflow");
     }
 
     public void verifyIndependentProvider(Long providerId, String username) {
@@ -353,18 +357,19 @@ public class ProviderManagementService {
     }
 
     public void rejectIndependentProvider(Long providerId, String username, String reason) {
-        decideIndependent(providerId, username, false, "INDEPENDENT_PROVIDER_REJECTED", reason);
+        requireAdmin(username);
+        throw new ForbiddenException("Qualification verification is not a platform workflow");
     }
 
     public void verifyInstitutionalProvider(Long institutionId, Long providerId, String username) {
-        decideInstitutional(institutionId, providerId, username, true,
-                "INSTITUTIONAL_PROVIDER_VERIFIED", null);
+        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_MANAGE);
+        throw new ForbiddenException("Qualification verification is not an institution workflow");
     }
 
     public void rejectInstitutionalProvider(Long institutionId, Long providerId, String username,
                                             String reason) {
-        decideInstitutional(institutionId, providerId, username, false,
-                "INSTITUTIONAL_PROVIDER_REJECTED", reason);
+        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_MANAGE);
+        throw new ForbiddenException("Qualification verification is not an institution workflow");
     }
 
     /** GET /api/providers/me: returns the authenticated provider's own profile. */
@@ -375,11 +380,11 @@ public class ProviderManagementService {
                 && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
             throw new ForbiddenException("Only provider accounts can view a provider profile");
         }
+        if (!actor.isActive()) {
+            throw new ForbiddenException("Provider account is suspended");
+        }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
-        String latestReason = verificationRecordRepository.findTopByProviderIdOrderByIdDesc(provider.getId())
-                .map(VerificationRecord::getDecisionReason)
-                .orElse(null);
         return new ProviderOwnProfileView(
                 provider.getId(),
                 provider.getName(),
@@ -395,12 +400,9 @@ public class ProviderManagementService {
                 provider.getService() == null ? null : provider.getService().getCategory(),
                 provider.getService() == null ? null : provider.getService().getServiceType(),
                 provider.getServiceMode(),
-                provider.getVerificationStatus(),
                 provider.getLifecycleStatus(),
                 provider.isActive(),
                 provider.isPublished(),
-                provider.isPendingReverification(),
-                latestReason,
                 provider.getResponseDeadlineHours(),
                 provider.getCancellationRule(),
                 provider.getMinLeadTimeHours(),
@@ -415,12 +417,16 @@ public class ProviderManagementService {
     @Transactional(readOnly = true)
     public ProviderStatsView getOwnProviderStats(String username) {
         AppUser actor = currentUserService.require(username);
+        if (!actor.isActive()) {
+            throw new ForbiddenException("Provider account is suspended");
+        }
         if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
                 && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
             throw new ForbiddenException("Only provider accounts can view provider statistics");
         }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
+        requireOperationalProvider(provider);
         List<Booking> bookings = bookingRepository.findByProviderId(provider.getId());
         long pending = bookings.stream().filter(b -> b.getStatus() == BookingStatus.PENDING).count();
         long confirmed = bookings.stream().filter(b -> b.getStatus() == BookingStatus.CONFIRMED).count();
@@ -441,32 +447,22 @@ public class ProviderManagementService {
                 cancelled, noShow, expired, activeOfferings, upcomingSlots);
     }
 
-    /** POST /api/providers/me/resubmit: lets a rejected independent provider resubmit for review. */
+    /** Legacy route behavior: keep provider-owned profile editing operational without review. */
     public void resubmitIndependentProvider(String username, ProviderUpdateRequest request) {
         AppUser actor = currentUserService.require(username);
         if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
-            throw new ForbiddenException("Only independent providers can resubmit an application");
+            throw new ForbiddenException("Only independent providers can update this profile");
         }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .filter(p -> p.getInstitution() == null)
                 .orElseThrow(() -> new IllegalArgumentException("No independent provider profile for this account"));
-        if (provider.getVerificationStatus() != VerificationStatus.REJECTED) {
-            throw new IllegalStateException("Only rejected applications can be resubmitted");
-        }
-        if (request != null) {
-            applyDirectResubmissionFields(provider, request);
-        }
-        provider.setVerificationStatus(VerificationStatus.PENDING);
-        provider.setLifecycleStatus(ProviderLifecycleStatus.PENDING);
-        provider.setPublished(false);
-        provider.setActive(false);
-        provider.setPendingReverification(false);
+        requireOperationalProvider(provider);
+        applyDirectResubmissionFields(provider, request);
         providerRepository.save(provider);
-        recordVerification(provider, null, null, VerificationDecision.PENDING, null, "Resubmitted by provider");
-        auditService.record(actor, "INDEPENDENT_PROVIDER_RESUBMITTED", "PROVIDER", provider.getId());
+        auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
     }
 
-    /** PUT /api/providers/me: changes to verified fields wait for re-verification. */
+    /** PUT /api/providers/me: provider profile updates take effect immediately. */
     public void updateOwnProvider(String username, ProviderUpdateRequest request) {
         AppUser actor = currentUserService.require(username);
         if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
@@ -476,13 +472,8 @@ public class ProviderManagementService {
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
         validateLocationForMode(provider, request);
-        if (actor.getAccountType() == AccountType.INDEPENDENT_PROVIDER
-                && provider.getVerificationStatus() != VerificationStatus.VERIFIED) {
-            applyDirectResubmissionFields(provider, request);
-            providerRepository.save(provider);
-        } else {
-            applyProfileUpdate(provider, request);
-        }
+        requireOperationalProvider(provider);
+        applyDirectResubmissionFields(provider, request);
         auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
     }
 
@@ -493,7 +484,7 @@ public class ProviderManagementService {
         accessService.requireProviderPermission(institutionId, providerId, username,
                 InstitutionPermission.PROVIDER_MANAGE);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
-        applyProfileUpdate(provider, request);
+        applyDirectResubmissionFields(provider, request);
         auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
     }
 
@@ -530,118 +521,6 @@ public class ProviderManagementService {
         throw new ForbiddenException("Private provider profile and verification details are not available to Main Administration");
     }
 
-    private void decideIndependent(Long providerId, String username, boolean approved,
-                                   String action, String reason) {
-        requireAdmin(username);
-        throw new ForbiddenException("No authorized independent-provider verification reviewer is configured");
-    }
-
-    private void decideInstitutional(Long institutionId, Long providerId, String username,
-                                     boolean approved, String action, String reason) {
-        AppUser actor = accessService.requireUser(username);
-        reason = normalizeDecisionReason(reason, !approved);
-        accessService.require(institutionId, username, InstitutionPermission.PROVIDER_VERIFY);
-        Institution institution = requireApprovedInstitution(institutionId);
-        Provider provider = requireInstitutionProvider(institutionId, providerId);
-        applyDecision(provider, approved, institution, actor, action, reason);
-    }
-
-    private void applyDecision(Provider provider, boolean approved, Institution institution,
-                               AppUser actor, String action, String reason) {
-        boolean reverification = provider.isPendingReverification();
-        if (approved) {
-            applyPendingValues(provider);
-            provider.setVerificationStatus(VerificationStatus.VERIFIED);
-            provider.setPublished(true);
-            if (!reverification) {
-                provider.setActive(true);
-                provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
-            }
-        } else {
-            discardPendingValues(provider);
-            if (!reverification) {
-                provider.setVerificationStatus(VerificationStatus.REJECTED);
-                provider.setPublished(false);
-                provider.setActive(false);
-                provider.setLifecycleStatus(ProviderLifecycleStatus.INACTIVE);
-            }
-        }
-        providerRepository.save(provider);
-
-        if (provider.getUser() != null && !reverification) {
-            provider.getUser().setVerified(approved);
-            userRepository.save(provider.getUser());
-        }
-
-        recordVerification(provider, institution, actor,
-                approved ? VerificationDecision.APPROVED : VerificationDecision.REJECTED,
-                null, reason);
-        auditService.record(actor, action, "PROVIDER", provider.getId());
-    }
-
-    private void applyPendingValues(Provider provider) {
-        if (!provider.isPendingReverification()) {
-            return;
-        }
-        if (provider.getPendingName() != null) {
-            provider.setName(provider.getPendingName());
-        }
-        if (provider.getPendingSpecialisation() != null) {
-            provider.setSpecialisation(provider.getPendingSpecialisation());
-        }
-        if (provider.getPendingIdentityDetails() != null) {
-            provider.setIdentityDetails(provider.getPendingIdentityDetails());
-        }
-        if (provider.getPendingQualifications() != null) {
-            provider.setQualifications(provider.getPendingQualifications());
-        }
-        if (provider.getPendingLocation() != null) {
-            provider.setLocation(provider.getPendingLocation());
-        }
-        if (provider.getPendingServiceMode() != null) {
-            provider.setServiceMode(provider.getPendingServiceMode());
-        }
-        if (provider.getPendingService() != null) {
-            provider.setService(provider.getPendingService());
-        }
-        if (provider.getPendingBiography() != null) {
-            provider.setBiography(provider.getPendingBiography());
-        }
-        if (provider.getPendingCertifications() != null) {
-            provider.setCertifications(provider.getPendingCertifications());
-        }
-        if (provider.getPendingExperienceYears() != null) {
-            provider.setExperienceYears(provider.getPendingExperienceYears());
-        }
-        if (provider.getPendingLanguages() != null) {
-            provider.setLanguages(provider.getPendingLanguages());
-        }
-        if (provider.getPendingPublicDescription() != null) {
-            provider.setPublicDescription(provider.getPendingPublicDescription());
-        }
-        clearPendingValues(provider);
-    }
-
-    private void discardPendingValues(Provider provider) {
-        clearPendingValues(provider);
-    }
-
-    private void clearPendingValues(Provider provider) {
-        provider.setPendingName(null);
-        provider.setPendingSpecialisation(null);
-        provider.setPendingIdentityDetails(null);
-        provider.setPendingQualifications(null);
-        provider.setPendingLocation(null);
-        provider.setPendingServiceMode(null);
-        provider.setPendingService(null);
-        provider.setPendingBiography(null);
-        provider.setPendingCertifications(null);
-        provider.setPendingExperienceYears(null);
-        provider.setPendingLanguages(null);
-        provider.setPendingPublicDescription(null);
-        provider.setPendingReverification(false);
-    }
-
     private void applyDirectResubmissionFields(Provider provider, ProviderUpdateRequest request) {
         if (StringUtils.hasText(request.name())) {
             provider.setName(request.name().trim());
@@ -663,7 +542,11 @@ public class ProviderManagementService {
         }
         if (request.serviceId() != null) {
             ServiceEntity service = requireService(request.serviceId());
-            requireIndependentService(service);
+            if (provider.getInstitution() == null) {
+                requireIndependentService(service);
+            } else {
+                requireInstitutionalService(service);
+            }
             provider.setService(service);
         }
         if (StringUtils.hasText(request.biography())) {
@@ -684,68 +567,10 @@ public class ProviderManagementService {
         applyPolicyFields(provider, request);
     }
 
-    private void applyProfileUpdate(Provider provider, ProviderUpdateRequest request) {
-        boolean verifiedFieldChanged = false;
-        if (StringUtils.hasText(request.name())) {
-            provider.setPendingName(request.name());
-            verifiedFieldChanged = true;
+    private void requireOperationalProvider(Provider provider) {
+        if (!provider.isActive() || provider.getLifecycleStatus() != ProviderLifecycleStatus.ACTIVE) {
+            throw new ForbiddenException("Provider account is not active");
         }
-        if (StringUtils.hasText(request.specialisation())) {
-            provider.setPendingSpecialisation(request.specialisation());
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.identityDetails())) {
-            provider.setPendingIdentityDetails(request.identityDetails());
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.qualifications())) {
-            provider.setPendingQualifications(request.qualifications());
-            verifiedFieldChanged = true;
-        }
-        if (request.location() != null) {
-            provider.setPendingLocation(StringUtils.hasText(request.location()) ? request.location().trim() : null);
-            verifiedFieldChanged = true;
-        }
-        if (request.serviceMode() != null) {
-            provider.setPendingServiceMode(request.serviceMode());
-            verifiedFieldChanged = true;
-        }
-        if (request.serviceId() != null) {
-            ServiceEntity service = requireService(request.serviceId());
-            if (provider.getInstitution() == null) {
-                requireIndependentService(service);
-            } else {
-                requireInstitutionalService(service);
-            }
-            provider.setPendingService(service);
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.biography())) {
-            provider.setPendingBiography(request.biography().trim());
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.certifications())) {
-            provider.setPendingCertifications(request.certifications().trim());
-            verifiedFieldChanged = true;
-        }
-        if (request.experienceYears() != null) {
-            provider.setPendingExperienceYears(request.experienceYears());
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.languages())) {
-            provider.setPendingLanguages(request.languages().trim());
-            verifiedFieldChanged = true;
-        }
-        if (StringUtils.hasText(request.publicDescription())) {
-            provider.setPendingPublicDescription(request.publicDescription().trim());
-            verifiedFieldChanged = true;
-        }
-        if (verifiedFieldChanged) {
-            provider.setPendingReverification(true);
-        }
-
-        applyPolicyFields(provider, request);
-        providerRepository.save(provider);
     }
 
     private void validateLocationForMode(Provider provider, ProviderUpdateRequest request) {
@@ -876,68 +701,6 @@ public class ProviderManagementService {
         return saved;
     }
 
-    private void assignProviderMembership(Institution institution, AppUser user, AppUser actor) {
-        InstitutionRole providerRole = roleService.defaultRole(institution.getId(),
-                InstitutionRole.SYSTEM_PROVIDER);
-        InstitutionMembership membership = membershipRepository
-                .findByInstitution_IdAndUser_Id(institution.getId(), user.getId())
-                .orElseGet(InstitutionMembership::new);
-        membership.setInstitution(institution);
-        membership.setUser(user);
-        membership.setRole(providerRole);
-        membership.setActive(true);
-        InstitutionMembership saved = membershipRepository.save(membership);
-        auditService.record(actor, "ROLE_ASSIGNED", "INSTITUTION_MEMBERSHIP", saved.getId());
-    }
-
-    private void recordVerification(Provider provider, Institution institution,
-                                    AppUser decidedBy, VerificationDecision decision) {
-        recordVerification(provider, institution, decidedBy, decision, null);
-    }
-
-    private void recordVerification(Provider provider, Institution institution,
-                                    AppUser decidedBy, VerificationDecision decision,
-                                    String documentReference) {
-        recordVerification(provider, institution, decidedBy, decision, documentReference, null);
-    }
-
-    private void recordVerification(Provider provider, Institution institution,
-                                    AppUser decidedBy, VerificationDecision decision,
-                                    String documentReference, String decisionReason) {
-        VerificationRecord previous = provider.getId() == null ? null
-                : verificationRecordRepository.findTopByProviderIdOrderByIdDesc(provider.getId())
-                        .orElse(null);
-        String reference = StringUtils.hasText(documentReference)
-                ? documentReference
-                : (previous == null ? null : previous.getDocumentReference());
-
-        VerificationRecord record = new VerificationRecord();
-        record.setProvider(provider);
-        record.setInstitution(institution);
-        record.setIdentityDetails(provider.getIdentityDetails());
-        record.setQualifications(provider.getQualifications());
-        record.setDocumentReference(reference);
-        record.setCredentialReference(reference);
-        record.setDecision(decision);
-        record.setDecidedBy(decidedBy);
-        record.setDecisionReason(decisionReason);
-        if (decision != VerificationDecision.PENDING) {
-            record.setDecidedAt(LocalDateTime.now());
-        }
-        verificationRecordRepository.save(record);
-    }
-
-    private String normalizeDecisionReason(String reason, boolean required) {
-        String normalized = reason == null ? null : reason.trim();
-        if (required && (normalized == null || normalized.isEmpty())) {
-            throw new IllegalArgumentException("A decision reason is required");
-        }
-        if (normalized != null && normalized.length() > 1000) {
-            throw new IllegalArgumentException("Decision reason must not exceed 1000 characters");
-        }
-        return normalized == null || normalized.isEmpty() ? null : normalized;
-    }
-
     private AppUser requireAdmin(String username) {
         if (username == null || username.isBlank()) {
             throw new ForbiddenException("Main administrator access is required");
@@ -961,17 +724,14 @@ public class ProviderManagementService {
     private ManagedProviderView toView(Provider provider) {
         return new ManagedProviderView(
                 provider.getId(),
-                provider.getUser() == null ? null : provider.getUser().getId(),
                 provider.getName(),
                 provider.getService() == null ? null : provider.getService().getCategory(),
                 provider.getService() == null ? null : provider.getService().getServiceType(),
                 provider.getServiceMode(),
-                provider.getVerificationStatus(),
                 provider.getResponseDeadlineHours(),
                 provider.getCancellationRule(),
                 provider.getInstitution() == null ? null : provider.getInstitution().getName(),
                 provider.isPublished(),
-                provider.isPendingReverification(),
                 provider.getLocation(),
                 provider.getMinLeadTimeHours(),
                 provider.getCancellationCutoffHours(),

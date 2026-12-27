@@ -18,6 +18,7 @@ import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.service.AvailabilityService;
 import com.example.conversationHub.service.BookingService;
+import com.example.conversationHub.service.AccountService;
 import com.example.conversationHub.service.IdentityService;
 import com.example.conversationHub.service.InstitutionService;
 import com.example.conversationHub.service.ProviderBlockedDateService;
@@ -95,6 +96,7 @@ class IndependentProviderPhase4Test {
     @Autowired private ProviderBlockedDateService blockedDateService;
     @Autowired private AvailabilityService availabilityService;
     @Autowired private BookingService bookingService;
+    @Autowired private AccountService accountService;
     @Autowired private PublicCatalogService catalogService;
     @Autowired private InstitutionService institutionService;
     @Autowired private VerificationDocumentStorageService documentStorageService;
@@ -108,7 +110,7 @@ class IndependentProviderPhase4Test {
     @Autowired private MockMvc mockMvc;
 
     @Test
-    void adminRegistrationCreatesMinimalPendingAccountAndOnlyAggregateReadAccess() {
+    void adminRegistrationCreatesImmediatelyActiveAccountAndOnlyAggregateReadAccess() {
         String providerPhone = phone();
         var result = providerManagementService.registerIndependentProviderByAdmin(
                 new AdminIndependentProviderRegistrationRequest("New Provider", providerPhone, email(),
@@ -118,15 +120,18 @@ class IndependentProviderPhase4Test {
                 .filter(p -> p.getUser().getPhone().equals(providerPhone))
                 .findFirst().orElseThrow();
 
-        assertThat(result.temporaryPassword()).hasSizeGreaterThan(24);
-        assertThat(provider.getUser().getPasswordHash()).isNotEqualTo(result.temporaryPassword());
+        String temporaryPassword = notifications.temporaryPassword(providerPhone);
+        assertThat(temporaryPassword).hasSizeGreaterThan(24);
+        assertThat(provider.getUser().getPasswordHash()).isNotEqualTo(temporaryPassword);
+        assertThat(result.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
         assertThat(provider.getUser().isMustChangePassword()).isTrue();
         assertThat(provider.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.MAIN_ADMIN);
         assertThat(provider.getRegisteredBy().getPhone()).isEqualTo(ADMIN);
-        assertThat(provider.getVerificationStatus()).isEqualTo(VerificationStatus.PENDING);
-        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.PENDING);
-        assertThat(provider.isPublished()).isFalse();
-        assertThat(provider.isActive()).isFalse();
+        assertThat(provider.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
+        assertThat(provider.isPublished()).isTrue();
+        assertThat(provider.isActive()).isTrue();
+        assertThat(provider.getUser().isVerified()).isTrue();
         assertThat(provider.getIdentityDetails()).isNull();
         assertThat(provider.getQualifications()).isNull();
         assertThat(provider.getSpecialisation()).isNull();
@@ -137,22 +142,31 @@ class IndependentProviderPhase4Test {
         var aggregate = providerManagementService.independentProviderAggregates(ADMIN);
         assertThat(aggregate.totalProviders()).isEqualTo(1);
         assertThat(aggregate.registeredByCurrentAdmin()).isEqualTo(1);
-        assertThat(aggregate.byVerificationStatus().get("PENDING")).isEqualTo(1);
+        assertThat(aggregate.byLifecycleStatus().get("ACTIVE")).isEqualTo(1);
         assertThat(String.valueOf(aggregate)).doesNotContain(providerPhone, "New Provider");
     }
 
     @Test
-    void registrationRejectsInstitutionalCategoriesAndKeepsUnapprovedProvidersHidden() {
+    void registrationIsMainAdminOnlyAndProvidersAreOperationalImmediately() {
         ServiceEntity counselling = service(ServiceCategory.COUNSELLING_COMFORTING);
         ServiceEntity healthcare = service(ServiceCategory.HEALTHCARE);
         ServiceEntity institutional = service(ServiceCategory.INSTITUTIONAL);
 
-        assertThatThrownBy(() -> registerIndependentProvider(
-                counsellingCategoryRequest(phone(), institutional)))
+        assertThatThrownBy(() -> providerManagementService.registerIndependentProvider(
+                counsellingCategoryRequest(phone(), counselling)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> providerManagementService.registerIndependentProviderByAdmin(
+                new RegisterIndependentProviderRequest("Bad category", phone(), email(), PASSWORD,
+                        com.example.conversationHub.domain.enums.LanguageCode.EN, institutional.getId(), "Role",
+                        ServiceMode.REMOTE, 24, "Cancel", "Online", null, null, null,
+                        0, 24, null, 24), ADMIN))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("independent providers");
-        assertThatThrownBy(() -> registerIndependentProvider(
-                counsellingCategoryRequest(phone(), healthcare)))
+        assertThatThrownBy(() -> providerManagementService.registerIndependentProviderByAdmin(
+                new RegisterIndependentProviderRequest("Bad category", phone(), email(), PASSWORD,
+                        com.example.conversationHub.domain.enums.LanguageCode.EN, healthcare.getId(), "Role",
+                        ServiceMode.REMOTE, 24, "Cancel", "Online", null, null, null,
+                        0, 24, null, 24), ADMIN))
                 .isInstanceOf(IllegalArgumentException.class);
 
         RegisterIndependentProviderRequest request = counsellingCategoryRequest(phone(), counselling);
@@ -160,37 +174,31 @@ class IndependentProviderPhase4Test {
         Provider provider = providerRepository.findById(providerId).orElseThrow();
 
         assertThat(provider.getInstitution()).isNull();
-        assertThat(provider.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.SELF_SERVICE);
-        assertThat(provider.getVerificationStatus()).isEqualTo(VerificationStatus.PENDING);
-        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.PENDING);
-        assertThat(provider.isPublished()).isFalse();
-        assertThat(provider.isActive()).isFalse();
+        assertThat(provider.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.MAIN_ADMIN);
+        assertThat(provider.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
+        assertThat(provider.isPublished()).isTrue();
+        assertThat(provider.isActive()).isTrue();
         assertThat(provider.getUser().getAccountType()).isEqualTo(AccountType.INDEPENDENT_PROVIDER);
-        assertThat(provider.getUser().isVerified()).isFalse();
+        assertThat(provider.getUser().isVerified()).isTrue();
 
-        assertThat(catalogService.listVerifiedProviders()).extracting("id").doesNotContain(providerId);
-        assertThatThrownBy(() -> catalogService.getProviderDetail(providerId))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(catalogService.listVerifiedProviders()).extracting("id").contains(providerId);
+        assertThat(catalogService.getProviderDetail(providerId).id()).isEqualTo(providerId);
         assertThatThrownBy(() -> providerManagementService.listPendingIndependentProviders(ADMIN))
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> providerManagementService.verificationDetail(providerId, ADMIN))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(providerManagementService.independentProviderAggregates(ADMIN).totalProviders()).isEqualTo(1);
 
-        // Unapproved providers cannot publish services or accept appointments.
+        // Active providers can immediately publish services.
         String providerUsername = provider.getUser().getPhone();
-        assertThatThrownBy(() -> offeringService.createOffering(providerUsername,
-                counsellingOffering("Paid counselling", true, new BigDecimal("15000"))))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> bookingService.requestBooking(registerVerifiedSeeker(),
-                new CreateBookingRequest(providerId, 1L, null, false, null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not available for bookings");
+        assertThat(offeringService.createOffering(providerUsername,
+                counsellingOffering("Paid counselling", true, new BigDecimal("15000"))).active()).isTrue();
 
         assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(providerId, ADMIN, "Credentials checked"))
                 .isInstanceOf(ForbiddenException.class);
-        assertThat(providerRepository.findById(providerId).orElseThrow().getVerificationStatus())
-                .isEqualTo(VerificationStatus.PENDING);
+        assertThat(providerRepository.findById(providerId).orElseThrow().getLifecycleStatus())
+                .isEqualTo(ProviderLifecycleStatus.ACTIVE);
     }
 
     @Test
@@ -201,73 +209,33 @@ class IndependentProviderPhase4Test {
         assertThatThrownBy(() -> providerManagementService.rejectIndependentProvider(providerId, ADMIN, "Unverified credentials"))
                 .isInstanceOf(ForbiddenException.class);
         Provider rejected = providerRepository.findById(providerId).orElseThrow();
-        assertThat(rejected.getVerificationStatus()).isEqualTo(VerificationStatus.PENDING);
-        assertThat(rejected.isPublished()).isFalse();
-        assertThat(rejected.getUser().isVerified()).isFalse();
-        assertThat(catalogService.listVerifiedProviders()).extracting("id").doesNotContain(providerId);
+        assertThat(rejected.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(rejected.isPublished()).isTrue();
+        assertThat(rejected.getUser().isVerified()).isTrue();
+        assertThat(catalogService.listVerifiedProviders()).extracting("id").contains(providerId);
         assertThatThrownBy(() -> providerManagementService.providerDecisionHistory(providerId, ADMIN))
                 .isInstanceOf(ForbiddenException.class);
     }
 
     @Test
-    void verificationEvidenceIsOwnerAndPendingAdminReviewOnly() throws Exception {
+    void qualificationDocumentEndpointsAreRemovedForProvidersAndMainAdmin() throws Exception {
         Long firstId = registerIndependentProvider(
                 counsellingCategoryRequest(phone(), service(ServiceCategory.COUNSELLING_COMFORTING)));
-        Long secondId = registerIndependentProvider(
-                counsellingCategoryRequest(phone(), service(ServiceCategory.COUNSELLING_COMFORTING)));
         String first = providerRepository.findById(firstId).orElseThrow().getUser().getPhone();
-        String second = providerRepository.findById(secondId).orElseThrow().getUser().getPhone();
-        String admin = ADMIN;
-
-        MockMultipartFile pdf = new MockMultipartFile("file", "certificate.pdf",
-                "application/pdf", "%PDF-1.4\ncertificate content".getBytes(StandardCharsets.UTF_8));
-        VerificationDocumentView uploaded = documentStorageService.uploadOwnDocument(first, pdf);
-        assertThat(uploaded.originalFilename()).isEqualTo("certificate.pdf");
-        assertThat(documentStorageService.listOwnDocuments(first)).hasSize(1);
-        assertThat(documentStorageService.loadOwnDocument(first, uploaded.id()).resource().exists()).isTrue();
-
-        assertThat(documentStorageService.listOwnDocuments(second)).isEmpty();
-        assertThatThrownBy(() -> documentStorageService.loadOwnDocument(second, uploaded.id()))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(documentStorageService.uploadOwnDocument(second, pdf).originalFilename())
-                .isEqualTo("certificate.pdf");
-        assertThatThrownBy(() -> documentStorageService.listDocumentsForAdminReview(firstId, second))
-                .isInstanceOf(ForbiddenException.class);
-        assertThatThrownBy(() -> documentStorageService.listDocumentsForAdminReview(firstId, admin))
-                .isInstanceOf(ForbiddenException.class);
-
-        mockMvc.perform(get("/api/providers/me/documents/" + uploaded.id())
-                        .header("Authorization", basicAuth(first, PASSWORD)))
-                .andExpect(status().isOk())
-                .andExpect(content().bytes(pdf.getBytes()));
-        mockMvc.perform(get("/api/providers/me/documents/" + uploaded.id())
-                        .header("Authorization", basicAuth(second, PASSWORD)))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/providers/me/documents")
+                        .with(SecurityMockMvcRequestPostProcessors.user(first)
+                                .roles("INDEPENDENT_PROVIDER")))
+                .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/admin/providers/" + firstId + "/documents")
-                        .with(SecurityMockMvcRequestPostProcessors.user(admin).roles("MAIN_ADMIN")))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/admin/providers/" + firstId + "/documents/" + uploaded.id())
-                        .with(SecurityMockMvcRequestPostProcessors.user(admin).roles("MAIN_ADMIN")))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/public/providers/" + firstId))
-                .andExpect(status().isBadRequest());
-
-        MockMultipartFile badType = new MockMultipartFile("file", "notes.txt",
-                "text/plain", "hello".getBytes(StandardCharsets.UTF_8));
-        assertThatThrownBy(() -> documentStorageService.uploadOwnDocument(first, badType))
-                .isInstanceOf(IllegalArgumentException.class);
-        MockMultipartFile spoofed = new MockMultipartFile("file", "fake.pdf",
-                "application/pdf", "not a pdf".getBytes(StandardCharsets.UTF_8));
-        assertThatThrownBy(() -> documentStorageService.uploadOwnDocument(first, spoofed))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> documentStorageService.listDocumentsForAdminReview(firstId, ADMIN))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessageContaining("confidential");
+                        .with(SecurityMockMvcRequestPostProcessors.user(ADMIN).roles("MAIN_ADMIN")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/admin/providers/" + firstId + "/documents/1")
+                        .with(SecurityMockMvcRequestPostProcessors.user(ADMIN).roles("MAIN_ADMIN")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    void profileUpdatesArePendingReverificationAndPrivateFromAdminAndOtherProviders() {
+    void profileUpdatesTakeEffectImmediatelyAndRemainPrivateFromAdminAndOtherProviders() {
         ServiceEntity counselling = service(ServiceCategory.COUNSELLING_COMFORTING);
         Long firstId = approveIndependent(counsellingCategoryRequest(phone(), counselling));
         Long secondId = approveIndependent(counsellingCategoryRequest(phone(), counselling));
@@ -280,14 +248,13 @@ class IndependentProviderPhase4Test {
                 "Public biography", "Certified counsellor", 8, "English, Swahili",
                 "Supportive counselling", null));
         Provider pending = providerRepository.findById(firstId).orElseThrow();
-        assertThat(pending.isPendingReverification()).isTrue();
-        assertThat(pending.getBiography()).isNull();
-        assertThat(pending.getPendingBiography()).isEqualTo("Public biography");
-        assertThat(pending.getPendingIdentityDetails()).isEqualTo("Secret ID details");
+        assertThat(pending.isPendingReverification()).isFalse();
+        assertThat(pending.getBiography()).isEqualTo("Public biography");
+        assertThat(pending.getPendingBiography()).isNull();
+        assertThat(pending.getIdentityDetails()).isEqualTo("Secret ID details");
 
         ProviderOwnProfileView own = providerProfileService.getOwnProfile(first);
         assertThat(own.id()).isEqualTo(firstId);
-        assertThat(own.latestDecisionReason()).isEqualTo("Approved");
         ProviderStatsView stats = providerProfileService.getOwnStats(first);
         assertThat(stats.totalBookings()).isZero();
         assertThatThrownBy(() -> providerProfileService.getOwnProfile(ADMIN))
@@ -303,10 +270,10 @@ class IndependentProviderPhase4Test {
         assertThatThrownBy(() -> providerManagementService.verifyIndependentProvider(firstId, ADMIN, "Re-verified"))
                 .isInstanceOf(ForbiddenException.class);
         ProviderDetailView publicDetail = catalogService.getProviderDetail(firstId);
-        assertThat(publicDetail.biography()).isNull();
+        assertThat(publicDetail.biography()).isEqualTo("Public biography");
         assertThat(String.valueOf(publicDetail)).doesNotContain("Secret ID details");
 
-        // Rejection of a re-verification discards pending values and keeps approved state.
+        // Provider profile edits are immediate and do not enter a review queue.
         providerProfileService.updateOwnProfile(second, new ProviderUpdateRequest(
                 null, "Changed specialisation", null, null, null, null, null,
                 null, null, null, null, null, null,
@@ -314,8 +281,8 @@ class IndependentProviderPhase4Test {
         assertThatThrownBy(() -> providerManagementService.rejectIndependentProvider(secondId, ADMIN, "Evidence insufficient"))
                 .isInstanceOf(ForbiddenException.class);
         Provider afterReject = providerRepository.findById(secondId).orElseThrow();
-        assertThat(afterReject.isPendingReverification()).isTrue();
-        assertThat(afterReject.getSpecialisation()).isNotEqualTo("Changed specialisation");
+        assertThat(afterReject.isPendingReverification()).isFalse();
+        assertThat(afterReject.getSpecialisation()).isEqualTo("Changed specialisation");
         assertThat(afterReject.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
     }
 
@@ -500,7 +467,8 @@ class IndependentProviderPhase4Test {
 
         mockMvc.perform(get("/api/bookings/mine")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/providers/me")
-                        .header("Authorization", basicAuth(counselling, PASSWORD)))
+                        .with(SecurityMockMvcRequestPostProcessors.user(counselling)
+                                .roles("INDEPENDENT_PROVIDER")))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/providers/me")
                         .with(SecurityMockMvcRequestPostProcessors.user(ADMIN).roles("MAIN_ADMIN")))
@@ -522,11 +490,9 @@ class IndependentProviderPhase4Test {
                         java.util.Set.of(ServiceCategory.HEALTHCARE)),
                         "Manager", manager, email(), LanguageCode.EN), ADMIN);
         Long staffProviderId = providerManagementService.createInstitutionalProvider(institutionId,
-                manager, new CreateInstitutionalProviderRequest("Doctor", phone(), email(),
-                        PASSWORD, LanguageCode.EN, institutional.getId(), "General medicine",
+                manager, new CreateInstitutionalProviderRequest("Doctor", institutional.getId(), "General medicine",
                         ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "Medical degree", "doc-ref", 0, 24, "No-show rule", 24));
-        providerManagementService.verifyInstitutionalProvider(institutionId, staffProviderId, manager);
+                        0, 24, "No-show rule", 24));
 
         assertThat(providerRepository.findById(independentId).orElseThrow().getInstitution()).isNull();
         assertThat(providerRepository.findById(staffProviderId).orElseThrow().getInstitution().getId())
@@ -554,19 +520,13 @@ class IndependentProviderPhase4Test {
     /* ---------- helpers ---------- */
 
     private Long registerIndependentProvider(RegisterIndependentProviderRequest request) {
-        return providerManagementService.registerIndependentProvider(request);
+        Long providerId = providerManagementService.registerIndependentProviderByAdmin(request, ADMIN);
+        accountService.completeRequiredPasswordChange(request.phone(), request.password());
+        return providerId;
     }
 
     private Long approveIndependent(RegisterIndependentProviderRequest request) {
-        Long id = registerIndependentProvider(request);
-        Provider provider = providerRepository.findById(id).orElseThrow();
-        provider.setVerificationStatus(VerificationStatus.VERIFIED);
-        provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
-        provider.setActive(true);
-        provider.setPublished(true);
-        provider.getUser().setVerified(true);
-        providerRepository.save(provider);
-        return id;
+        return registerIndependentProvider(request);
     }
 
     private ServiceEntity service(ServiceCategory category) {

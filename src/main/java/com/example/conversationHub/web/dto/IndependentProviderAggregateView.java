@@ -7,6 +7,6 @@ public record IndependentProviderAggregateView(
         long totalProviders,
         long registeredByCurrentAdmin,
         Map<String, Long> byCategory,
-        Map<String, Long> byVerificationStatus
+        Map<String, Long> byLifecycleStatus
 ) {
 }

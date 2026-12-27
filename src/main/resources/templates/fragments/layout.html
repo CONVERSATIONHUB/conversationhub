@@ -44,7 +44,7 @@
     </script>
     <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body class="min-h-screen text-ink antialiased">
+<body class="app-page min-h-screen text-ink antialiased">
 <header class="site-header" id="siteHeader">
     <div class="site-nav">
         <div class="identity-bar">
@@ -104,9 +104,9 @@
                     </button>
                     <div id="profileMenuPanel" class="profile-menu-panel" hidden>
                         <a sec:authorize="hasRole('SEEKER')" class="profile-menu-link" th:href="@{/dashboard#my-profile}" data-nav-route="/dashboard" data-nav-hash="my-profile" th:text="#{seeker.nav.profile}">My profile</a>
-                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
+                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account and ui.accountType != 'INSTITUTIONAL_PROVIDER'}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
                         <a th:if="${ui != null and ui.seeker}" class="profile-menu-link" th:href="@{/dashboard#account-settings}" data-nav-route="/dashboard" data-nav-hash="account-settings" th:text="#{seeker.nav.settings}">Account settings</a>
-                        <a th:if="${ui != null and ui.mainAdmin}" class="profile-menu-link" th:href="@{/dashboard/admin}" data-nav-route="/dashboard/admin">Admin dashboard</a>
+                        <a th:if="${ui != null and ui.mainAdmin}" class="profile-menu-link" th:href="@{/account/change-password}">Change password</a>
                         <form th:action="@{/logout}" method="post" class="profile-menu-logout">
                             <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <button type="submit" class="profile-menu-link" th:text="#{nav.logout}">Log out</button>
@@ -218,7 +218,6 @@
                 <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'SEEKER'}" th:text="#{workspace.role.seeker}">Seeker</span>
                 <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'APPOINTMENT_OFFICER'}" th:text="#{workspace.role.appointmentOfficer}">Appointment officer</span>
                 <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'CENTER_MANAGER'}" th:text="#{workspace.role.centerManager}">Center manager</span>
-                <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'INSTITUTIONAL_PROVIDER'}" th:text="#{workspace.role.institutionalProvider}">Institutional provider</span>
                 <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'INDEPENDENT_PROVIDER'}" th:text="#{workspace.role.independentProvider}">Independent provider</span>
                 <span th:if="${ui != null and ui.institutionRoleLabel == null and ui.accountType == 'MAIN_ADMIN'}" th:text="#{workspace.role.mainAdmin}">Main administrator</span>
             </div>
@@ -227,110 +226,96 @@
             </button>
         </div>
         <nav class="app-sidebar-nav" th:attr="aria-label=#{workspace.nav.label}">
-            <a class="app-sidebar-nav-link" th:href="@{/}" data-nav-route="/" th:attr="aria-label=#{nav.home},title=#{nav.home}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{nav.home}">Home</span>
-            </a>
-            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/dashboard#seeker-dashboard}" data-nav-route="/dashboard" data-nav-hash="seeker-dashboard" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{workspace.nav.overview}">Overview</span>
-            </a>
-            <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-overview}" data-nav-route="/dashboard" data-nav-hash="workspace-overview" th:attr="aria-label=#{workspace.nav.overview},title=#{workspace.nav.overview}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{workspace.nav.overview}">Overview</span>
-            </a>
-            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/search}" data-nav-route="/search" th:attr="aria-label=#{workspace.nav.search},title=#{workspace.nav.search}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{workspace.nav.search}">Search services</span>
-            </a>
-            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/providers}" data-nav-route="/providers" th:attr="aria-label=#{nav.findProviders},title=#{nav.findProviders}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{nav.findProviders}">Providers</span>
-            </a>
-            <a th:if="${ui != null and ui.seeker}" class="app-sidebar-nav-link" th:href="@{/#services}" data-nav-route="/" data-nav-hash="services" th:attr="aria-label=#{nav.services},title=#{nav.services}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m12 2 9 5-9 5-9-5 9-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{nav.services}">Services</span>
-            </a>
-
-            <th:block th:if="${ui != null and ui.seeker}">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#my-appointments}" data-nav-route="/dashboard" data-nav-hash="my-appointments" th:attr="aria-label=#{seeker.nav.appointments},title=#{seeker.nav.appointments}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{seeker.nav.appointments}">My appointments</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard#my-notifications}" data-nav-route="/dashboard" data-nav-hash="my-notifications" th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
-                    <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>
-                </a>
+            <!-- Main Admin: platform-only aggregate navigation -->
+            <th:block th:if="${ui != null and ui.mainAdmin}"
+                      th:with="navAdminOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/admin', 'icon': 'overview', 'show': true}} },
+                               navAdminManagement=${ {{'label': 'sidebar.nav.institutions', 'href': '/dashboard/admin/institutions', 'icon': 'institutions', 'show': true},
+                                   {'label': 'sidebar.nav.providers', 'href': '/dashboard/admin/providers', 'icon': 'providers', 'show': true}} },
+                               navAdminGovernance=${ {{'label': 'sidebar.nav.reports', 'href': '/dashboard/admin/reports', 'icon': 'reports', 'show': true},
+                                   {'label': 'sidebar.nav.auditLogs', 'href': '/dashboard/admin/audit-logs', 'icon': 'audit', 'show': true}} },
+                               navAdminSettings=${ {{'label': 'sidebar.nav.platformSettings', 'icon': 'settings', 'kind': 'disabled', 'show': true}} },
+                               navAdminAccount=${ {{'label': 'sidebar.nav.myAccountChangePassword', 'href': '/account/change-password', 'icon': 'account', 'show': true}} },
+                               sidebarGroups=${ {{'key': 'admin-overview', 'label': 'workspace.nav.overview', 'icon': 'overview', 'flat': true, 'items': navAdminOverview},
+                                   {'key': 'admin-management', 'label': 'sidebar.group.platformManagement', 'icon': 'institutions', 'menuClass': 'admin-sidebar-menu', 'expanded': #strings.startsWith(currentPath, '/dashboard/admin/institutions') or #strings.startsWith(currentPath, '/dashboard/admin/providers'), 'items': navAdminManagement},
+                                   {'key': 'admin-governance', 'label': 'sidebar.group.platformGovernance', 'icon': 'audit', 'menuClass': 'admin-sidebar-menu', 'expanded': #strings.startsWith(currentPath, '/dashboard/admin/reports') or #strings.startsWith(currentPath, '/dashboard/admin/audit-logs'), 'items': navAdminGovernance},
+                                   {'key': 'admin-settings', 'flat': true, 'items': navAdminSettings},
+                                   {'key': 'admin-account', 'flat': true, 'items': navAdminAccount}} }">
+                <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
             </th:block>
 
-            <a th:if="${ui != null and !ui.seeker and ui.bookings}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-bookings}" data-nav-route="/dashboard" data-nav-hash="workspace-bookings" th:attr="aria-label=#{dashboard.bookings},title=#{dashboard.bookings}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M16 3v4M8 3v4M3 10h18"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{dashboard.bookings}">Bookings</span>
-            </a>
+            <!-- Institution staff: permission-gated institution operations -->
+            <th:block th:if="${ui != null and ui.institutionStaff and ui.accountType != 'INSTITUTIONAL_PROVIDER'}"
+                      th:with="institutionOnOps=${#strings.startsWith(currentPath, '/dashboard/institution')},
+                               canSeePrimaryManager=${isPrimaryManager == true and institutionManagers != null and !#lists.isEmpty(institutionManagers)},
+                               navInstOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/institution', 'route': '/dashboard/institution', 'icon': 'overview', 'show': true}} },
+                               navInstProfile=${ {{'label': 'sidebar.nav.institutionProfile', 'href': '/dashboard/institution#institution-profile', 'op': 'profile', 'icon': 'institutions', 'show': ui.hasPermission('INSTITUTION_PROFILE_MANAGE')}} },
+                               navInstStaff=${ {{'label': 'sidebar.nav.staffList', 'href': '/dashboard/institution#institution-staff', 'op': 'staff', 'icon': 'staff', 'show': ui.hasPermission('STAFF_MANAGE')},
+                                   {'label': 'sidebar.nav.registerStaff', 'href': '/dashboard/institution#institution-staff', 'op': 'staff', 'focus': 'createStaffForm', 'icon': 'account', 'show': ui.hasPermission('STAFF_MANAGE')},
+                                   {'label': 'sidebar.nav.managers', 'href': '/dashboard/institution#institution-primary-manager', 'op': 'primary-manager', 'icon': 'account', 'show': canSeePrimaryManager}} },
+                               navInstRoles=${ {{'label': 'sidebar.nav.roles', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')},
+                                   {'label': 'sidebar.nav.createRole', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'focus': 'createRoleForm', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')},
+                                   {'label': 'sidebar.nav.assignPermissions', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'focus': 'permissionChoices', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')}} },
+                               navInstProviders=${ {{'label': 'sidebar.nav.providerList', 'href': '/dashboard/institution#institution-providers', 'op': 'providers', 'icon': 'providers', 'show': ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')},
+                                   {'label': 'sidebar.nav.addProvider', 'href': '/dashboard/institution#institution-providers', 'op': 'providers', 'focus': 'createProviderForm', 'icon': 'providers', 'show': ui.hasPermission('PROVIDER_MANAGE')},
+                                   {'label': 'sidebar.nav.providerAssignments', 'href': '/dashboard#workspace-institution-providers', 'hash': 'workspace-institution-providers', 'icon': 'providers', 'show': ui.institutionProviders}} },
+                               navInstServices=${ {{'label': 'sidebar.nav.services', 'icon': 'services', 'kind': 'disabled', 'show': true}} },
+                               navInstSchedules=${ {{'label': 'sidebar.nav.schedulesAvailability', 'href': '/dashboard/institution#institution-schedules', 'op': 'schedules', 'icon': 'schedule', 'show': (ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED')) and ui.institutionProviders}} },
+                               navInstAppointments=${ {{'label': 'sidebar.nav.appointments', 'href': '/dashboard/institution#institution-appointments', 'op': 'appointments', 'icon': 'appointments', 'show': ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL')}} },
+                               navInstReports=${ {{'label': 'sidebar.nav.reports', 'href': '/dashboard/institution#institution-reports', 'op': 'reports', 'icon': 'reports', 'show': ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')}} },
+                               navInstAudit=${ {{'label': 'sidebar.nav.auditLogs', 'href': '/dashboard/institution#institution-audit', 'op': 'audit', 'icon': 'audit', 'show': ui.hasPermission('AUDIT_VIEW')}} },
+                               navInstOperations=${ {{'key': 'inst-profile', 'label': 'sidebar.nav.institutionProfile', 'icon': 'institutions', 'flat': true, 'items': navInstProfile},
+                                   {'key': 'inst-staff', 'label': 'sidebar.nav.staffManagement', 'icon': 'staff', 'expanded': institutionOnOps, 'items': navInstStaff, 'show': ui.hasPermission('STAFF_MANAGE') or canSeePrimaryManager},
+                                   {'key': 'inst-roles', 'label': 'sidebar.nav.roleManagement', 'icon': 'roles', 'expanded': institutionOnOps, 'items': navInstRoles, 'show': ui.hasPermission('ROLE_MANAGE')},
+                                   {'key': 'inst-providers', 'label': 'sidebar.nav.institutionProviders', 'icon': 'providers', 'expanded': institutionOnOps, 'items': navInstProviders, 'show': ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')},
+                                   {'key': 'inst-services', 'flat': true, 'items': navInstServices},
+                                   {'key': 'inst-schedules', 'flat': true, 'items': navInstSchedules},
+                                   {'key': 'inst-appointments', 'flat': true, 'items': navInstAppointments},
+                                   {'key': 'inst-reports', 'flat': true, 'items': navInstReports},
+                                   {'key': 'inst-audit', 'flat': true, 'items': navInstAudit}} },
+                               navInstPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard#workspace-notifications', 'hash': 'workspace-notifications', 'icon': 'notifications', 'show': ui.account},
+                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#workspace-account', 'hash': 'workspace-account', 'icon': 'account', 'show': ui.account}} },
+                               sidebarGroups=${ {{'key': 'inst-overview', 'flat': true, 'items': navInstOverview},
+                                   {'key': 'institution-operations', 'label': 'sidebar.group.institutionOperations', 'icon': 'institutions', 'domId': 'institutionSidebarMenu', 'toggleId': 'institutionSidebarToggle', 'submenuId': 'institutionSidebarSubmenu', 'menuClass': 'institution-sidebar-menu', 'expanded': institutionOnOps, 'items': navInstOperations, 'show': ui.institutionManage or ui.institutionProviders or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')},
+                                   {'key': 'inst-personal', 'flat': true, 'items': navInstPersonal}} }">
+                <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
+            </th:block>
 
-            <a th:if="${ui != null and ui.institutionProviders}" class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-institution-providers}" data-nav-route="/dashboard" data-nav-hash="workspace-institution-providers" th:attr="aria-label=#{workspace.nav.institutionProviders},title=#{workspace.nav.institutionProviders}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{workspace.nav.institutionProviders}">Institution providers</span>
-            </a>
+            <!-- Independent Provider: own workspace only -->
+            <th:block th:if="${ui != null and ui.ownProvider and ui.accountType == 'INDEPENDENT_PROVIDER'}"
+                      th:with="navProviderSections=${ {{'label': 'sidebar.nav.myAppointments', 'href': '/dashboard/provider', 'section': 'providerBookingsTitle', 'icon': 'appointments', 'show': true},
+                                   {'label': 'sidebar.nav.myProfessionalProfile', 'href': '/dashboard/provider', 'section': 'providerProfileTitle', 'icon': 'profile', 'show': true},
+                                   {'label': 'sidebar.nav.myServices', 'href': '/dashboard/provider', 'section': 'providerOfferingsTitle', 'icon': 'services', 'show': true},
+                                   {'label': 'sidebar.nav.availabilitySchedule', 'href': '/dashboard/provider', 'section': 'providerScheduleTitle', 'icon': 'schedule', 'show': true}} },
+                               navProviderPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard#workspace-notifications', 'hash': 'workspace-notifications', 'icon': 'notifications', 'show': true},
+                                   {'label': 'sidebar.nav.myReports', 'icon': 'reports', 'kind': 'disabled', 'show': true},
+                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#workspace-account', 'hash': 'workspace-account', 'icon': 'account', 'show': true}} },
+                               sidebarGroups=${ {{'key': 'provider-overview', 'flat': true, 'items': {{'label': 'workspace.nav.overview', 'href': '/dashboard/provider', 'route': '/dashboard/provider', 'icon': 'overview', 'show': true}}},
+                                   {'key': 'provider-workspace', 'label': 'sidebar.group.providerWorkspace', 'icon': 'providers', 'expanded': true, 'items': navProviderSections},
+                                   {'key': 'provider-personal', 'flat': true, 'items': navProviderPersonal}} }">
+                <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
+            </th:block>
 
-            <a th:if="${ui != null and ui.ownProvider and ui.accountType == 'INDEPENDENT_PROVIDER'}"
-               class="app-sidebar-nav-link" th:href="@{/dashboard/provider}" data-nav-route="/dashboard/provider">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a6 6 0 0 1 12 0v2m3-9h6m-3-3v6"/></svg>
-                <span class="app-sidebar-link-label">Provider workspace</span>
-            </a>
+            <!-- Seeker: discovery and own appointments only -->
+            <th:block th:if="${ui != null and ui.seeker}"
+                      th:with="sidebarGroups=${ {{'key': 'seeker-navigation', 'flat': true, 'items': {
+                          {'label': 'workspace.nav.overview', 'href': '/dashboard#seeker-dashboard', 'hash': 'seeker-dashboard', 'icon': 'overview', 'show': true},
+                          {'label': 'sidebar.nav.findServices', 'href': '/search', 'route': '/search', 'titleKey': 'workspace.nav.search', 'icon': 'services', 'show': true},
+                          {'label': 'sidebar.nav.findInstitutions', 'href': '/category/INSTITUTIONAL/institutions', 'route': '/category/INSTITUTIONAL/institutions', 'icon': 'institutions', 'show': true},
+                          {'label': 'sidebar.nav.findProviders', 'href': '/providers', 'route': '/providers', 'icon': 'providers', 'show': true},
+                          {'label': 'seeker.nav.appointments', 'href': '/dashboard#my-appointments', 'hash': 'my-appointments', 'icon': 'appointments', 'show': true},
+                          {'label': 'dashboard.notifications', 'href': '/dashboard#my-notifications', 'hash': 'my-notifications', 'icon': 'notifications', 'show': true},
+                          {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#account-settings', 'hash': 'account-settings', 'icon': 'account', 'show': true}
+                      }}} }">
+                <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
+            </th:block>
 
-            <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}"
-               class="app-sidebar-nav-link" th:href="@{/dashboard#workspace-notifications}"
-               data-nav-route="/dashboard" data-nav-hash="workspace-notifications"
-               th:attr="aria-label=#{dashboard.notifications},title=#{dashboard.notifications}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg>
-                <span class="app-sidebar-link-label" th:text="#{dashboard.notifications}">Notifications</span>
-            </a>
-
-            <div th:if="${ui != null and ui.institutionStaff and (ui.hasPermission('INSTITUTION_PROFILE_MANAGE') or ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('ROLE_MANAGE') or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY') or ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED') or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT') or ui.hasPermission('AUDIT_VIEW'))}"
-                 class="institution-sidebar-menu" id="institutionSidebarMenu">
-                <button class="app-sidebar-nav-link institution-sidebar-trigger" id="institutionSidebarToggle" type="button" aria-expanded="false" aria-controls="institutionSidebarSubmenu">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/><path stroke-linecap="round" d="M9 10h.01M15 10h.01"/></svg>
-                    <span class="app-sidebar-link-label">Institution operations</span>
-                    <span class="institution-sidebar-chevron" aria-hidden="true">⌄</span>
+            <form th:if="${ui != null}" th:action="@{/logout}" method="post" class="sidebar-logout-form">
+                <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <button type="submit" class="app-sidebar-nav-link sidebar-logout-link" th:attr="title=#{nav.logout}">
+                    <th:block th:replace="~{:: sidebarIcon('logout')}"></th:block>
+                    <span class="app-sidebar-link-label" th:text="#{nav.logout}">Logout</span>
                 </button>
-                <nav class="institution-sidebar-submenu" id="institutionSidebarSubmenu" aria-label="Institution operations" hidden>
-                    <a class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution}" data-nav-route="/dashboard/institution">Overview</a>
-                    <a th:if="${ui.hasPermission('INSTITUTION_PROFILE_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-profile}" data-institution-operation-link="profile">Institution profile</a>
-                    <a th:if="${ui.hasPermission('STAFF_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-staff}" data-institution-operation-link="staff">Staff</a>
-                    <a th:if="${ui.hasPermission('ROLE_MANAGE')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-roles}" data-institution-operation-link="roles">Roles and permissions</a>
-                    <a th:if="${ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-providers}" data-institution-operation-link="providers">Providers</a>
-                    <a th:if="${(ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED')) and ui.institutionProviders}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-schedules}" data-institution-operation-link="schedules">Provider schedules</a>
-                    <a th:if="${ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-appointments}" data-institution-operation-link="appointments">Appointments</a>
-                    <a th:if="${ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-reports}" data-institution-operation-link="reports">Reports</a>
-                    <a th:if="${ui.hasPermission('AUDIT_VIEW')}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-audit}" data-institution-operation-link="audit">Audit log</a>
-                    <a th:if="${currentPath == '/dashboard/institution' and isPrimaryManager and !#lists.isEmpty(institutionManagers)}" class="institution-sidebar-submenu-link" th:href="@{/dashboard/institution#institution-primary-manager}" data-institution-operation-link="primary-manager">Transfer primary manager</a>
-                </nav>
-            </div>
-
-            <th:block th:if="${ui != null and ui.mainAdmin}">
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin}" data-nav-route="/dashboard/admin">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>
-                    <span class="app-sidebar-link-label">Overview</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/institutions}" data-nav-route="/dashboard/admin/institutions">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4"/></svg>
-                    <span class="app-sidebar-link-label">Institutions</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/providers}" data-nav-route="/dashboard/admin/providers">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-2a6 6 0 0 1 12 0v2m3-9v6m-3-3h6"/></svg>
-                    <span class="app-sidebar-link-label">Providers</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/users}" data-nav-route="/dashboard/admin/users">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 21v-2a7 7 0 0 1 14 0v2m3-12a4 4 0 0 1 0 8m3 4v-2a6 6 0 0 0-3-5.2"/></svg>
-                    <span class="app-sidebar-link-label">Users</span>
-                </a>
-                <a class="app-sidebar-nav-link" th:href="@{/dashboard/admin/reports}" data-nav-route="/dashboard/admin/reports">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20V10m8 10V4m8 16v-7"/></svg>
-                    <span class="app-sidebar-link-label">Reports</span>
-                </a>
-            </th:block>
-
+            </form>
         </nav>
     </div>
 </aside>
@@ -459,9 +444,7 @@
     const appSidebarPanel = appSidebar ? appSidebar.querySelector('.app-sidebar-panel') : null;
     const workspaceMenuClose = document.getElementById('workspaceMenuClose');
     const workspaceSidebarBackdrop = document.getElementById('workspaceSidebarBackdrop');
-    const institutionSidebarMenu = document.getElementById('institutionSidebarMenu');
-    const institutionSidebarToggle = document.getElementById('institutionSidebarToggle');
-    const institutionSidebarSubmenu = document.getElementById('institutionSidebarSubmenu');
+    const sidebarGroups = Array.from(document.querySelectorAll('[data-sidebar-group]'));
     const profileMenu = document.getElementById('profileMenu');
     const profileMenuToggle = document.getElementById('profileMenuToggle');
     const profileMenuPanel = document.getElementById('profileMenuPanel');
@@ -477,14 +460,32 @@
     let rootOverflowBeforeWorkspaceMenu = '';
     let bodyOverflowBeforeWorkspaceMenu = '';
 
-    if (institutionSidebarToggle && institutionSidebarSubmenu) {
-        institutionSidebarToggle.addEventListener('click', function () {
-            const isExpanded = institutionSidebarToggle.getAttribute('aria-expanded') !== 'true';
-            institutionSidebarToggle.setAttribute('aria-expanded', String(isExpanded));
-            institutionSidebarSubmenu.hidden = !isExpanded;
-            institutionSidebarMenu.classList.toggle('is-expanded', isExpanded);
-        });
+    function sidebarStorageKey(group) {
+        const key = group.dataset.sidebarGroup || '';
+        return key.startsWith('admin-')
+            ? 'conversationhub-admin-menu-' + key.slice('admin-'.length)
+            : 'conversationhub-sidebar-menu-' + key;
     }
+
+    function setSidebarGroupExpanded(group, expanded, persist) {
+        const toggle = group.querySelector('.sidebar-group-toggle');
+        const submenu = group.querySelector('.app-sidebar-submenu');
+        if (!toggle || !submenu) return;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        submenu.hidden = !expanded;
+        group.classList.toggle('is-expanded', expanded);
+        if (persist) {
+            try { sessionStorage.setItem(sidebarStorageKey(group), String(expanded)); } catch (error) { }
+        }
+    }
+
+    sidebarGroups.forEach(function (group) {
+        const toggle = group.querySelector('.sidebar-group-toggle');
+        if (!toggle) return;
+        toggle.addEventListener('click', function () {
+            setSidebarGroupExpanded(group, toggle.getAttribute('aria-expanded') !== 'true', true);
+        });
+    });
     if (profileMenuToggle && profileMenuPanel) {
         profileMenuToggle.addEventListener('click', function () {
             const isExpanded = profileMenuToggle.getAttribute('aria-expanded') !== 'true';
@@ -663,21 +664,137 @@
             profileMenuPanel.hidden = true;
             profileMenuToggle.setAttribute('aria-expanded', 'false');
             profileMenuToggle.focus();
+        } else if (event.key === 'Escape') {
+            const openGroup = sidebarGroups.find(function (group) {
+                const submenu = group.querySelector('.app-sidebar-submenu');
+                return submenu && !submenu.hidden;
+            });
+            if (openGroup) {
+                const toggle = openGroup.querySelector('.sidebar-group-toggle');
+                setSidebarGroupExpanded(openGroup, false, true);
+                toggle?.focus();
+            }
         }
     });
 
     const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-    const currentHash = window.location.hash.slice(1);
+    let currentHash = window.location.hash.slice(1);
+    let selectedInstitutionNavLink = null;
     const isDashboardDefault = currentPath === '/dashboard' && !currentHash;
     const selectedCategory = new URLSearchParams(window.location.search).get('category');
-    document.querySelectorAll('a[data-nav-route]').forEach(function (link) {
-        const targetHash = link.dataset.navHash || '';
-        const hashMatches = targetHash ? targetHash === currentHash
-            || (isDashboardDefault && (targetHash === 'seeker-dashboard' || targetHash === 'workspace-overview'))
-            : !currentHash;
-        if (link.dataset.navRoute === currentPath && hashMatches) {
-            link.setAttribute('aria-current', 'page');
+
+    function refreshActiveNav() {
+        const institutionLinks = Array.from(document.querySelectorAll('.app-sidebar-nav a[data-institution-operation-link]'));
+        const matchingInstitutionLinks = institutionLinks.filter(function (link) {
+            const linkHash = link.dataset.navHash || new URL(link.href, window.location.origin).hash.slice(1);
+            return currentPath === '/dashboard/institution' && linkHash === currentHash;
+        });
+        if (!matchingInstitutionLinks.includes(selectedInstitutionNavLink)) {
+            selectedInstitutionNavLink = matchingInstitutionLinks[0] || null;
         }
+        document.querySelectorAll('a[data-nav-route]').forEach(function (link) {
+            link.removeAttribute('aria-current');
+            const targetHash = link.dataset.navHash || '';
+            const hashMatches = targetHash ? targetHash === currentHash
+                || (isDashboardDefault && (targetHash === 'seeker-dashboard' || targetHash === 'workspace-overview'))
+                : !currentHash;
+            if (link.dataset.navRoute === currentPath && hashMatches) {
+                link.setAttribute('aria-current', 'page');
+            }
+        });
+
+        document.querySelectorAll('.app-sidebar-nav a[href]').forEach(function (link) {
+            link.removeAttribute('aria-current');
+            const url = new URL(link.href, window.location.origin);
+            const linkPath = url.pathname.replace(/\/+$/, '') || '/';
+            const linkHash = link.dataset.navHash || url.hash.slice(1);
+            let active = false;
+
+            if (link.dataset.institutionOperationLink) {
+                active = link === selectedInstitutionNavLink && currentPath === '/dashboard/institution'
+                    && (linkHash ? linkHash === currentHash : !currentHash);
+            } else if (link.dataset.sidebarSection) {
+                active = currentPath === '/dashboard/provider' && currentHash === link.dataset.sidebarSection;
+            } else if (!link.dataset.navRoute) {
+                const pathMatches = linkHash
+                    ? currentPath === linkPath
+                    : currentPath === linkPath || (linkPath !== '/' && currentPath.startsWith(linkPath + '/'));
+                const hashMatches = linkHash ? linkHash === currentHash
+                    || (isDashboardDefault && (linkHash === 'seeker-dashboard' || linkHash === 'workspace-overview'))
+                    : !currentHash;
+                active = pathMatches && hashMatches;
+            }
+
+            if (active) link.setAttribute('aria-current', 'page');
+        });
+
+        sidebarGroups.forEach(function (group) {
+            const toggle = group.querySelector('.sidebar-group-toggle');
+            const submenu = group.querySelector('.app-sidebar-submenu');
+            if (!toggle || !submenu) return;
+            const hasActiveLink = Array.from(submenu.querySelectorAll('a[aria-current="page"]')).length > 0;
+            let stored = null;
+            try { stored = sessionStorage.getItem(sidebarStorageKey(group)); } catch (error) { }
+            const defaultExpanded = toggle.getAttribute('aria-expanded') === 'true';
+            if (hasActiveLink) {
+                setSidebarGroupExpanded(group, true, false);
+                toggle.setAttribute('aria-current', 'location');
+            } else {
+                toggle.removeAttribute('aria-current');
+                setSidebarGroupExpanded(group, stored !== null ? stored === 'true' : defaultExpanded, false);
+            }
+        });
+    }
+    refreshActiveNav();
+
+    document.querySelectorAll('.app-sidebar-nav a[data-institution-operation-link]').forEach(function (link) {
+        link.addEventListener('click', function () {
+            selectedInstitutionNavLink = link;
+            window.setTimeout(refreshActiveNav, 0);
+        });
+    });
+
+    document.querySelectorAll('.app-sidebar-nav a[data-sidebar-section]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            const sectionId = link.dataset.sidebarSection;
+            const heading = document.getElementById(sectionId);
+            const section = heading ? heading.closest('section') : null;
+            if (!section) return;
+            event.preventDefault();
+            currentHash = sectionId;
+            window.history.pushState(null, '', window.location.pathname + '#' + encodeURIComponent(sectionId));
+            refreshActiveNav();
+            window.requestAnimationFrame(function () {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                heading.setAttribute('tabindex', '-1');
+                heading.focus({ preventScroll: true });
+            });
+        });
+    });
+    window.addEventListener('popstate', function () {
+        currentHash = window.location.hash.slice(1);
+        selectedInstitutionNavLink = null;
+        refreshActiveNav();
+    });
+    window.addEventListener('hashchange', function () {
+        currentHash = window.location.hash.slice(1);
+        selectedInstitutionNavLink = null;
+        refreshActiveNav();
+    });
+
+    document.querySelectorAll('.app-sidebar-nav a[data-sidebar-focus]').forEach(function (link) {
+        link.addEventListener('click', function () {
+            const focusId = link.dataset.sidebarFocus;
+            window.setTimeout(function () {
+                const target = document.getElementById(focusId);
+                if (!target || target.hidden || target.closest('[hidden]')) return;
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const focusable = target.matches('input, select, textarea, button, a[href]')
+                    ? target
+                    : target.querySelector('input, select, textarea, button, a[href]');
+                focusable?.focus({ preventScroll: true });
+            }, 0);
+        });
     });
 
     const dashboardPanels = ['workspace-notifications', 'workspace-account']
@@ -986,3 +1103,79 @@
 <script th:src="@{/js/seeker-navigation.js}" defer></script>
 </body>
 </html>
+
+<th:block th:fragment="sidebarRender(entries)" xmlns:th="http://www.thymeleaf.org">
+    <th:block th:each="entry : ${entries}">
+        <th:block th:if="${entry != null and entry.get('show') != false}">
+            <th:block th:if="${entry.get('flat') == true}">
+                <th:block th:replace="~{:: sidebarRender(${entry.get('items')})}"></th:block>
+            </th:block>
+            <th:block th:if="${entry.get('flat') != true and entry.get('items') != null}">
+                <th:block th:replace="~{:: sidebarGroup(${entry})}"></th:block>
+            </th:block>
+            <th:block th:if="${entry.get('flat') != true and entry.get('items') == null}">
+                <th:block th:replace="~{:: sidebarItem(${entry})}"></th:block>
+            </th:block>
+        </th:block>
+    </th:block>
+</th:block>
+
+<th:block th:fragment="sidebarGroup(group)" xmlns:th="http://www.thymeleaf.org">
+    <th:block th:with="groupLabel=${#messages.msg(group.get('label'))}">
+    <div th:attr="id=${group.get('domId')},data-sidebar-group=${group.get('key')}"
+         th:class="${group.get('menuClass') != null ? group.get('menuClass') + ' app-sidebar-group' : 'app-sidebar-group'}"
+         th:classappend="${group.get('expanded')} ? ' is-expanded'">
+        <button type="button" class="app-sidebar-nav-link sidebar-group-toggle"
+                th:id="${group.get('toggleId')}"
+                th:attr="aria-controls=${group.get('submenuId') != null ? group.get('submenuId') : 'sidebar-group-' + group.get('key')},aria-expanded=${group.get('expanded') == true},aria-label=${groupLabel},title=${groupLabel}">
+            <th:block th:replace="~{:: sidebarIcon(${group.get('icon')})}"></th:block>
+            <span class="app-sidebar-link-label" th:text="${#messages.msg(group.get('label'))}">Group</span>
+            <span class="institution-sidebar-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <nav class="app-sidebar-submenu"
+             th:id="${group.get('submenuId') != null ? group.get('submenuId') : 'sidebar-group-' + group.get('key')}"
+             th:attr="hidden=${group.get('expanded') != true ? '' : null},aria-label=${#messages.msg(group.get('label'))}">
+            <th:block th:replace="~{:: sidebarRender(${group.get('items')})}"></th:block>
+        </nav>
+    </div>
+    </th:block>
+</th:block>
+
+<th:block th:fragment="sidebarItem(item)" xmlns:th="http://www.thymeleaf.org">
+    <th:block th:with="itemLabel=${item.get('labelLiteral') != null ? item.get('labelLiteral') : #messages.msg(item.get('label'))},itemTitle=${item.get('titleKey') != null ? #messages.msg(item.get('titleKey')) : itemLabel}">
+    <a th:if="${item.get('kind') == null or item.get('kind') != 'disabled'}"
+       class="app-sidebar-nav-link"
+       th:href="@{${item.get('href')}}"
+       th:attr="data-nav-route=${item.get('route')},data-nav-hash=${item.get('hash')},data-institution-operation-link=${item.get('op')},data-sidebar-section=${item.get('section')},data-sidebar-focus=${item.get('focus')},aria-label=${itemTitle},title=${itemTitle}">
+        <th:block th:replace="~{:: sidebarIcon(${item.get('icon')})}"></th:block>
+        <span class="app-sidebar-link-label" th:text="${itemLabel}">Link</span>
+    </a>
+    <span th:if="${item.get('kind') == 'disabled'}"
+          class="app-sidebar-nav-link sidebar-item-disabled"
+          aria-disabled="true" th:attr="aria-label=${itemLabel},title=${#messages.msg('sidebar.nav.unavailable')}">
+        <th:block th:replace="~{:: sidebarIcon(${item.get('icon')})}"></th:block>
+        <span class="app-sidebar-link-label" th:text="${itemLabel}">Unavailable</span>
+    </span>
+    </th:block>
+</th:block>
+
+<svg th:fragment="sidebarIcon(name)" xmlns:th="http://www.thymeleaf.org" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <th:block th:switch="${name}">
+        <path th:case="'overview'" stroke-linecap="round" stroke-linejoin="round" d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/>
+        <path th:case="'institutions'" stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 10h.01M15 10h.01"/>
+        <path th:case="'providers'" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 7a4 4 0 1 1 0 8 4 4 0 0 1 0-8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+        <path th:case="'reports'" stroke-linecap="round" stroke-linejoin="round" d="M4 20V10m8 10V4m8 16v-7M3 20h18"/>
+        <path th:case="'audit'" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 10h16M4 15h10M4 20h7"/>
+        <path th:case="'account'" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0"/>
+        <path th:case="'profile'" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0"/>
+        <path th:case="'staff'" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 7a4 4 0 1 1 0 8 4 4 0 0 1 0-8ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+        <path th:case="'roles'" stroke-linecap="round" stroke-linejoin="round" d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6l-8-3ZM9 12l2 2 4-4"/>
+        <path th:case="'services'" stroke-linecap="round" stroke-linejoin="round" d="m12 2 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 17l9 5 9-5"/>
+        <path th:case="'schedule'" stroke-linecap="round" stroke-linejoin="round" d="M3 5h18v16H3zM16 3v4M8 3v4M3 10h18M8 14h3m2 0h3m-8 4h3"/>
+        <path th:case="'appointments'" stroke-linecap="round" stroke-linejoin="round" d="M3 5h18v16H3zM16 3v4M8 3v4M3 10h18"/>
+        <path th:case="'notifications'" stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/>
+        <path th:case="'settings'" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19 12a7 7 0 0 0-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.3 2a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6 11a7 7 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2h4l.3-2a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6a7 7 0 0 0 .1-1Z"/>
+        <path th:case="'logout'" stroke-linecap="round" stroke-linejoin="round" d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M16 17l5-5-5-5M21 12H9"/>
+        <path th:case="*" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/>
+    </th:block>
+</svg>

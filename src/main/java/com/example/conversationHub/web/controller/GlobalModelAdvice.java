@@ -34,11 +34,15 @@ public class GlobalModelAdvice {
     public String languageSwitchUrl(HttpServletRequest request) {
         String nextLanguage = "sw".equals(currentLang(request)) ? "en" : "sw";
         UriComponentsBuilder builder = UriComponentsBuilder.fromPath(request.getRequestURI());
-        request.getParameterMap().forEach((name, values) -> {
-            if (!"lang".equals(name)) {
-                builder.queryParam(name, (Object[]) values);
-            }
-        });
+        // POST form fields can contain personal details or one-time tokens; never copy them
+        // into rendered navigation links. GET filters remain available when switching language.
+        if ("GET".equalsIgnoreCase(request.getMethod())) {
+            request.getParameterMap().forEach((name, values) -> {
+                if (!"lang".equals(name)) {
+                    builder.queryParam(name, (Object[]) values);
+                }
+            });
+        }
         builder.queryParam("lang", nextLanguage);
         return builder.build().encode().toUriString();
     }

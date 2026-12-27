@@ -2,7 +2,6 @@ package com.example.conversationHub.security;
 
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.enums.AccountType;
-import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AppUserRepository;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
@@ -40,19 +39,11 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         }
         String authority = "ROLE_" + accountType.name();
 
-        // Independent applicants must be able to sign in to submit evidence and resubmit a
-        // rejected application. Their provider stays unpublished, inactive and ineligible for
-        // appointments until Main Admin verification succeeds.
-        boolean applicantAccess = accountType == AccountType.INDEPENDENT_PROVIDER
-                && user.getProvider() != null
-                && user.getProvider().getInstitution() == null
-                && (user.getProvider().getVerificationStatus() == VerificationStatus.PENDING
-                || user.getProvider().getVerificationStatus() == VerificationStatus.REJECTED);
-
         return User.withUsername(username)
                 .password(user.getPasswordHash())
                 .authorities(AuthorityUtils.createAuthorityList(authority))
-                .disabled(!user.isActive() || (!user.isVerified() && !applicantAccess))
+                .disabled(!user.isActive() || !user.isVerified()
+                        || accountType == AccountType.INSTITUTIONAL_PROVIDER)
                 .build();
     }
 }

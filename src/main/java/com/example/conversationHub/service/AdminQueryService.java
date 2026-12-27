@@ -46,12 +46,18 @@ public class AdminQueryService {
     }
 
     private AuditLogView toAuditView(AuditLog log) {
+        String entityType = log.getEntityType();
+        Long entityId = log.getEntityId();
+        // Sanitize identifiers that would let Main Admin browse private individual records.
+        if ("PROVIDER".equals(entityType) || "APP_USER".equals(entityType)) {
+            entityId = null;
+        }
         return new AuditLogView(
                 log.getId(),
-                log.getUser() == null ? null : log.getUser().getId(),
+                null,
                 log.getAction(),
-                log.getEntityType(),
-                log.getEntityId(),
+                entityType,
+                entityId,
                 log.getPerformedAt()
         );
     }

@@ -9,19 +9,18 @@ import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.domain.enums.ServiceCategory;
+import com.example.conversationHub.domain.enums.VerificationChannel;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.InstitutionServiceCategoryRepository;
 import com.example.conversationHub.repository.AuditLogRepository;
 import com.example.conversationHub.domain.AuditLog;
+import com.example.conversationHub.web.dto.AdminInstitutionView;
 import com.example.conversationHub.web.dto.InstitutionDecisionHistoryView;
 import com.example.conversationHub.web.dto.InstitutionRequest;
-import com.example.conversationHub.web.dto.InstitutionView;
 import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionRegistrationResult;
 import com.example.conversationHub.web.exception.ForbiddenException;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -51,7 +50,7 @@ public class InstitutionService {
     private final AuditService auditService;
     private final CurrentUserService currentUserService;
     private final AuditLogRepository auditLogRepository;
-    private final ObjectMapper objectMapper;
+    private final IdentityNotificationService identityNotificationService;
 
     public InstitutionService(InstitutionRepository institutionRepository,
                               InstitutionMembershipRepository membershipRepository,
@@ -62,7 +61,7 @@ public class InstitutionService {
                               AuditService auditService,
                               CurrentUserService currentUserService,
                               AuditLogRepository auditLogRepository,
-                              ObjectMapper objectMapper) {
+                              IdentityNotificationService identityNotificationService) {
         this.institutionRepository = institutionRepository;
         this.membershipRepository = membershipRepository;
         this.serviceCategoryRepository = serviceCategoryRepository;
@@ -72,7 +71,7 @@ public class InstitutionService {
         this.auditService = auditService;
         this.currentUserService = currentUserService;
         this.auditLogRepository = auditLogRepository;
-        this.objectMapper = objectMapper;
+        this.identityNotificationService = identityNotificationService;
     }
 
     /** Compatibility entry point; authorization remains enforced from the persisted identity. */
@@ -123,6 +122,9 @@ public class InstitutionService {
         if (request.languageCode() == null) {
             throw new IllegalArgumentException("Preferred language is required");
         }
+        if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
+            throw new NotificationDeliveryUnavailableException();
+        }
         requireMaxLength(details.name(), 200, "Institution name");
         requireMaxLength(details.country(), 100, "Country");
         requireMaxLength(details.region(), 100, "Region");
@@ -171,13 +173,14 @@ public class InstitutionService {
         }
         roleService.ensureDefaultRoles(saved, manager);
         ensureManagerMembership(saved, manager);
+        identityNotificationService.sendTemporaryPassword(manager.getPhone(), temporaryPassword);
         auditService.recordInstitution(admin, saved, "INSTITUTION_REGISTERED",
                 "INSTITUTION", saved.getId(), Map.of(
                         "status", saved.getStatus().name(),
                         "registeredByUserId", admin.getId(),
                         "primaryManagerUserId", manager.getId(),
                         "serviceCategories", serviceCategories.stream().map(Enum::name).sorted().toList()));
-        return new InstitutionRegistrationResult(saved.getId(), manager.getPhone(), temporaryPassword);
+        return new InstitutionRegistrationResult(saved.getId());
     }
 
     /** FR-2.5: manager-scoped update of the institution account details. */
@@ -227,27 +230,27 @@ public class InstitutionService {
     }
 
     @Transactional(readOnly = true)
-    public List<InstitutionView> listByStatus(InstitutionStatus status, String username) {
+    public List<AdminInstitutionView> listByStatus(InstitutionStatus status, String username) {
         requireAdmin(username);
         return institutionRepository.findByStatus(status).stream()
-                .map(this::toView)
+                .map(this::toAdminView)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<InstitutionView> listAllForAdmin(String username) {
+    public List<AdminInstitutionView> listAllForAdmin(String username) {
         requireAdmin(username);
         return institutionRepository.findAll().stream()
-                .map(this::toView)
+                .map(this::toAdminView)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<InstitutionView> listOperationalForAdmin(String username) {
+    public List<AdminInstitutionView> listOperationalForAdmin(String username) {
         requireAdmin(username);
         return institutionRepository.findByStatusIn(List.of(
                         InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED))
-                .stream().map(this::toView).toList();
+                .stream().map(this::toAdminView).toList();
     }
 
     @Transactional(readOnly = true)
@@ -263,19 +266,11 @@ public class InstitutionService {
     }
 
     private InstitutionDecisionHistoryView toDecisionHistoryView(AuditLog log) {
-        String reason = null;
-        if (log.getDetails() != null) {
-            try {
-                reason = objectMapper.readTree(log.getDetails()).path("reason").asText(null);
-            } catch (JacksonException e) {
-                throw new IllegalStateException("Could not read institution audit details", e);
-            }
-        }
         return new InstitutionDecisionHistoryView(
                 log.getId(),
                 log.getAction(),
-                log.getUser() == null ? null : log.getUser().getId(),
-                reason,
+                null,
+                null,
                 log.getPerformedAt());
     }
 
@@ -423,8 +418,12 @@ public class InstitutionService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
     }
 
-    private InstitutionView toView(Institution institution) {
-        return new InstitutionView(
+    /**
+     * Governance-only projection for Main Admin. Omits manager identity and contact fields
+     * so private personal details never leave the service layer for unauthorized admin reads.
+     */
+    private AdminInstitutionView toAdminView(Institution institution) {
+        return new AdminInstitutionView(
                 institution.getId(),
                 institution.getName(),
                 institution.getType(),
@@ -432,10 +431,7 @@ public class InstitutionService {
                 institution.getCountry(),
                 institution.getRegion(),
                 institution.getStatus(),
-                institution.getManager() == null ? null : institution.getManager().getName(),
-                institution.getContactPhone(),
-                institution.getContactEmail(),
-                institution.getContactAddress()
+                institution.getCreatedAt()
         );
     }
 

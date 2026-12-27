@@ -60,6 +60,8 @@ public interface ProviderRepository extends JpaRepository<Provider, Long> {
 
     List<Provider> findByPublishedTrueAndActiveTrueAndVerificationStatus(VerificationStatus status);
 
+    List<Provider> findByPublishedTrueAndActiveTrueAndLifecycleStatus(ProviderLifecycleStatus status);
+
     List<Provider> findByService_Category(ServiceCategory category);
 
     interface CategoryCount {

@@ -2,6 +2,7 @@ package com.example.conversationHub.web.controller;
 
 import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.enums.AccountType;
+import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.AdminDeletionType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionStatus;
@@ -29,7 +30,6 @@ import com.example.conversationHub.service.RateLimitExceededException;
 import com.example.conversationHub.service.SeekerRegistrationService;
 import com.example.conversationHub.service.StaffService;
 import com.example.conversationHub.service.UserAdminService;
-import com.example.conversationHub.service.VerificationDocumentStorageService;
 import com.example.conversationHub.service.WebRoleVisibilityService;
 import com.example.conversationHub.web.dto.AuthRegistrationResponse;
 import com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest;
@@ -58,6 +58,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -84,7 +85,6 @@ public class PageController {
     private final ReportingService reportingService;
     private final UserAdminService userAdminService;
     private final StaffService staffService;
-    private final VerificationDocumentStorageService documentStorageService;
 
     public PageController(PublicCatalogService catalogService,
                           BookingService bookingService,
@@ -102,8 +102,7 @@ public class PageController {
                           WebRoleVisibilityService roleVisibilityService,
                           ReportingService reportingService,
                           UserAdminService userAdminService,
-                          StaffService staffService,
-                          VerificationDocumentStorageService documentStorageService) {
+                          StaffService staffService) {
         this.catalogService = catalogService;
         this.bookingService = bookingService;
         this.profileService = profileService;
@@ -121,7 +120,6 @@ public class PageController {
         this.reportingService = reportingService;
         this.userAdminService = userAdminService;
         this.staffService = staffService;
-        this.documentStorageService = documentStorageService;
     }
 
     @GetMapping("/")
@@ -231,11 +229,11 @@ public class PageController {
                     .filter(p -> providerId.equals(p.id()))
                     .findFirst()
                     .orElse(new com.example.conversationHub.web.dto.ProviderView(
-                            providerId, provider.name(), provider.specialisation(), null, null,
+                            providerId, provider.name(), provider.specialisation(), null,
                             provider.responseDeadlineHours(), provider.cancellationRule(),
                             provider.serviceType(), provider.affiliation(), provider.location(),
                             provider.serviceCharge(), provider.mode(), provider.availableSlots(),
-                            provider.hasAvailableSlots()));
+                            provider.hasAvailableSlots(), false, null, null));
             model.addAttribute("providerDirectoryEntry", directoryEntry);
             model.addAttribute("providerHasAvailability", provider.hasAvailableSlots());
             model.addAttribute("institutionContextId", provider.affiliation() == null ? null : institution);
@@ -390,15 +388,12 @@ public class PageController {
         var stats = providerManagementService.getOwnProviderStats(username);
         List<String> missingProfileItems = new java.util.ArrayList<>();
         if (profile.specialisation() == null || profile.specialisation().isBlank()) missingProfileItems.add("Specialisation");
-        if (profile.qualifications() == null || profile.qualifications().isBlank()) missingProfileItems.add("Qualifications");
-        if (profile.identityDetails() == null || profile.identityDetails().isBlank()) missingProfileItems.add("Identity details for verification");
         if (profile.biography() == null || profile.biography().isBlank()) missingProfileItems.add("Biography");
         if (profile.certifications() == null || profile.certifications().isBlank()) missingProfileItems.add("Certifications");
         if (profile.serviceMode() != ServiceMode.REMOTE
                 && (profile.location() == null || profile.location().isBlank())) missingProfileItems.add("In-person location");
         if (stats.activeOfferings() == 0) missingProfileItems.add("At least one service offering");
         if (stats.upcomingSlots() == 0) missingProfileItems.add("Availability");
-        if (documentStorageService.listOwnDocuments(username).isEmpty()) missingProfileItems.add("Supporting verification document");
         model.addAttribute("me", me);
         model.addAttribute("ui", roleVisibilityService.forUsername(username));
         model.addAttribute("providerProfile", profile);
@@ -497,14 +492,20 @@ public class PageController {
         model.addAttribute("me", me);
         model.addAttribute("ui", ui);
         model.addAttribute("role", me.accountType().name());
+        model.addAttribute("accountActive", currentUserService.require(username).isActive());
         model.addAttribute("notifications", notificationService.listMine(username));
         model.addAttribute("unreadCount", notificationService.unreadCount(username));
         model.addAttribute("decidableBookingIds", bookingService.decidableBookingIds(username));
+        model.addAttribute("institutionalProvider", me.accountType() == AccountType.INSTITUTIONAL_PROVIDER);
+        model.addAttribute("bookingActionOnly", false);
+        model.addAttribute("bookingActions", List.of());
+        model.addAttribute("cancellableBookingIds", List.of());
         List<InstitutionMembership> usableMemberships =
                 accessService.usableMemberships(currentUserService.require(username));
         if (!usableMemberships.isEmpty()) {
             InstitutionMembership membership = usableMemberships.get(0);
             Long institutionId = membership.getInstitution().getId();
+            model.addAttribute("institutionName", membership.getInstitution().getName());
             boolean primaryManager = accessService.isOwnerManager(institutionId,
                     currentUserService.require(username));
             model.addAttribute("institutionId", institutionId);
@@ -519,8 +520,33 @@ public class PageController {
 
         switch (me.accountType()) {
             case SEEKER -> model.addAttribute("bookings", bookingService.myBookings(username));
-            case INDEPENDENT_PROVIDER, INSTITUTIONAL_PROVIDER ->
-                    model.addAttribute("bookings", bookingService.providerBookings(username));
+            case INDEPENDENT_PROVIDER -> model.addAttribute("bookings", bookingService.providerBookings(username));
+            case INSTITUTIONAL_PROVIDER -> {
+                boolean mayViewBookings = ui.hasPermission(InstitutionPermission.BOOKING_VIEW.name());
+                boolean mayDecide = ui.hasPermission(InstitutionPermission.BOOKING_DECIDE.name());
+                boolean mayCancel = ui.hasPermission(InstitutionPermission.BOOKING_CANCEL.name());
+                List<com.example.conversationHub.web.dto.BookingView> ownBookings = mayViewBookings
+                        ? bookingService.providerBookings(username) : List.of();
+                model.addAttribute("bookings", ownBookings);
+                if (mayViewBookings) {
+                    LocalDateTime now = LocalDateTime.now();
+                    model.addAttribute("providerBookingStats", Map.of(
+                            "upcoming", ownBookings.stream().filter(b -> b.status() == BookingStatus.CONFIRMED
+                                    && b.startTime() != null && b.startTime().isAfter(now)).count(),
+                            "pending", ownBookings.stream().filter(b -> b.status() == BookingStatus.PENDING).count(),
+                            "completed", ownBookings.stream().filter(b -> b.status() == BookingStatus.COMPLETED).count(),
+                            "cancelled", ownBookings.stream().filter(b -> b.status() == BookingStatus.CANCELLED).count()));
+                }
+                if (mayDecide || mayCancel) {
+                    var actions = bookingService.institutionActionBookings(username);
+                    model.addAttribute("bookingActions", actions);
+                    model.addAttribute("cancellableBookingIds", actions.stream()
+                            .filter(com.example.conversationHub.web.dto.InstitutionBookingActionView::canCancel)
+                            .map(com.example.conversationHub.web.dto.InstitutionBookingActionView::id)
+                            .collect(java.util.stream.Collectors.toSet()));
+                    model.addAttribute("bookingActionOnly", !mayViewBookings);
+                }
+            }
             case MAIN_ADMIN -> throw new IllegalStateException("Main Admin dashboard should be routed separately");
             case CENTER_MANAGER, APPOINTMENT_OFFICER -> {
                 // Only query bookings when the institution role grants appointment view.
@@ -554,7 +580,8 @@ public class PageController {
         RoleVisibilityView ui = roleVisibilityService.forUsername(username);
         List<InstitutionMembership> memberships =
                 accessService.usableMemberships(currentUserService.require(username));
-        if (me.accountType() == AccountType.MAIN_ADMIN || memberships.isEmpty()) {
+        if (me.accountType() == AccountType.MAIN_ADMIN
+                || me.accountType() == AccountType.INSTITUTIONAL_PROVIDER || memberships.isEmpty()) {
             return "redirect:/dashboard";
         }
 
@@ -566,7 +593,6 @@ public class PageController {
         boolean canManageRoles = ui.hasPermission(InstitutionPermission.ROLE_MANAGE.name());
         boolean canViewProviders = ui.institutionProviders();
         boolean canCreateEditProviders = ui.hasPermission(InstitutionPermission.PROVIDER_MANAGE.name());
-        boolean canVerifyProviders = ui.hasPermission(InstitutionPermission.PROVIDER_VERIFY.name());
         boolean canManageSchedules = ui.hasPermission(InstitutionPermission.SCHEDULE_MANAGE_ALL.name())
                 || ui.hasPermission(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED.name());
         boolean canViewBookings = ui.hasPermission(InstitutionPermission.BOOKING_VIEW.name());
@@ -578,7 +604,7 @@ public class PageController {
         boolean canManageAppointments = canDecideBookings || canCancelBookings;
 
         if (!(canManageProfile || canManageStaff || canManageRoles || canViewProviders
-                || canCreateEditProviders || canVerifyProviders || canManageSchedules
+                || canCreateEditProviders || canManageSchedules
                 || canViewBookings || canManageAppointments || canViewReports || canExportReports || canViewAudit)) {
             return "redirect:/dashboard";
         }
@@ -607,7 +633,6 @@ public class PageController {
         model.addAttribute("canManageRoles", canManageRoles);
         model.addAttribute("canViewProviders", canViewProviders);
         model.addAttribute("canManageProviders", canCreateEditProviders);
-        model.addAttribute("canVerifyProviders", canVerifyProviders);
         model.addAttribute("canManageSchedules", canManageSchedules);
         model.addAttribute("canViewBookings", canViewBookings);
         model.addAttribute("canManageAppointments", canManageAppointments);
@@ -769,7 +794,6 @@ public class PageController {
         String username = authentication.getName();
         addAdminLayout(username, model);
         model.addAttribute("platformStats", reportingService.platformStats(username));
-        model.addAttribute("providerStats", providerManagementService.independentProviderAggregates(username));
         model.addAttribute("auditLogs", adminQueryService.recentAuditLogs(username));
         return "admin/dashboard";
     }
@@ -801,20 +825,9 @@ public class PageController {
     public String adminProviders(Authentication authentication, Model model) {
         String username = authentication.getName();
         addAdminLayout(username, model);
+        model.addAttribute("platformStats", reportingService.platformStats(username));
         model.addAttribute("providerStats", providerManagementService.independentProviderAggregates(username));
         return "admin/providers";
-    }
-
-    @GetMapping("/dashboard/admin/providers/{id}")
-    public String adminProviderReview(@PathVariable Long id, Authentication authentication, Model model) {
-        String username = authentication.getName();
-        addAdminLayout(username, model);
-        model.addAttribute("verification", providerManagementService.verificationDetail(id, username));
-        model.addAttribute("decisionHistory",
-                providerManagementService.providerDecisionHistory(id, username));
-        model.addAttribute("verificationDocuments",
-                documentStorageService.listDocumentsForAdminReview(id, username));
-        return "admin/provider-review";
     }
 
     @GetMapping("/dashboard/admin/users")
@@ -823,7 +836,12 @@ public class PageController {
         String username = authentication.getName();
         addAdminLayout(username, model);
         model.addAttribute("users", userAdminService.listUsers(username, accountType));
-        model.addAttribute("accountTypes", AccountType.values());
+        model.addAttribute("accountTypes", new AccountType[]{
+                AccountType.MAIN_ADMIN,
+                AccountType.CENTER_MANAGER,
+                AccountType.APPOINTMENT_OFFICER,
+                AccountType.GUEST
+        });
         model.addAttribute("selectedAccountType", accountType);
         model.addAttribute("deletionRequests", userAdminService.listDeletionRequests(username));
         model.addAttribute("currentUserId", currentUserService.require(username).getId());
@@ -836,6 +854,14 @@ public class PageController {
         addAdminLayout(username, model);
         model.addAttribute("platformStats", reportingService.platformStats(username));
         return "admin/reports";
+    }
+
+    @GetMapping("/dashboard/admin/audit-logs")
+    public String adminAuditLogs(Authentication authentication, Model model) {
+        String username = authentication.getName();
+        addAdminLayout(username, model);
+        model.addAttribute("auditLogs", adminQueryService.recentAuditLogs(username));
+        return "admin/audit-logs";
     }
 
     private void addAdminLayout(String username, Model model) {
@@ -855,31 +881,6 @@ public class PageController {
             ra.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/dashboard/admin/institutions";
-    }
-
-    @PostMapping("/dashboard/admin/providers/{id}/verify")
-    public String verifyIndependentProvider(@PathVariable Long id,
-                                            @RequestParam(required = false) String reason,
-                                            Authentication auth, RedirectAttributes ra) {
-        try {
-            providerManagementService.verifyIndependentProvider(id, auth.getName(), reason);
-            ra.addFlashAttribute("success", "Independent provider verified.");
-        } catch (RuntimeException e) {
-            ra.addFlashAttribute("error", e.getMessage());
-        }
-        return "redirect:/dashboard/admin/providers";
-    }
-
-    @PostMapping("/dashboard/admin/providers/{id}/reject")
-    public String rejectIndependentProvider(@PathVariable Long id, @RequestParam String reason,
-                                            Authentication auth, RedirectAttributes ra) {
-        try {
-            providerManagementService.rejectIndependentProvider(id, auth.getName(), reason);
-            ra.addFlashAttribute("success", "Independent provider rejected.");
-        } catch (RuntimeException e) {
-            ra.addFlashAttribute("error", e.getMessage());
-        }
-        return "redirect:/dashboard/admin/providers";
     }
 
     @PostMapping("/dashboard/admin/providers/{id}/lifecycle")
@@ -1037,8 +1038,6 @@ public class PageController {
             response.setHeader("Cache-Control", "no-store");
             model.addAttribute("institutionName", institutionName);
             model.addAttribute("institutionId", registration.institutionId());
-            model.addAttribute("managerPhone", registration.managerPhone());
-            model.addAttribute("managerTemporaryPassword", registration.temporaryPassword());
             return "admin/institution-registration-success";
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
@@ -1078,7 +1077,7 @@ public class PageController {
                     new AdminIndependentProviderRegistrationRequest(name, phone, email, languageCode, category),
                     auth.getName());
             response.setHeader("Cache-Control", "no-store");
-            model.addAttribute("providerTemporaryPassword", result.temporaryPassword());
+            model.addAttribute("providerCategory", result.category());
             return "admin/provider-registration-success";
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());

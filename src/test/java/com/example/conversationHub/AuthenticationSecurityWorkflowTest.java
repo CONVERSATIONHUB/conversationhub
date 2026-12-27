@@ -244,9 +244,9 @@ class AuthenticationSecurityWorkflowTest {
                 "MAIN_ADMIN", seekerPhone))
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> userAdminService.assignRole(seeker.getId(), AccountType.SEEKER,
-                "MAIN_ADMIN", ADMIN))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("match");
+                "SEEKER", ADMIN))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("cannot manage individual account roles");
         mockMvc.perform(post("/api/admin/users/" + seeker.getId() + "/role")
                         .with(csrf())
                         .with(SecurityMockMvcRequestPostProcessors.httpBasic(seekerPhone, "StrongPass123!"))
@@ -256,8 +256,8 @@ class AuthenticationSecurityWorkflowTest {
 
         assertThatThrownBy(() -> userAdminService.assignRole(
                 seeker.getId(), AccountType.INDEPENDENT_PROVIDER, null, ADMIN))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("provider");
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("cannot manage individual account roles");
         AppUser reassigned = userRepository.findById(seeker.getId()).orElseThrow();
         assertThat(reassigned.getAccountType()).isEqualTo(AccountType.SEEKER);
         assertThat(reassigned.getRole().getName()).isEqualTo(AccountType.SEEKER.name());

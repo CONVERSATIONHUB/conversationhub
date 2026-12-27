@@ -677,12 +677,9 @@ class InstitutionRbacWorkflowTest {
                 .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
                 .orElseThrow();
         Long providerId = providerManagementService.createInstitutionalProvider(institutionId,
-                managerPhone, new CreateInstitutionalProviderRequest("Leader", phone(), email(),
-                        "Pass12345!", LanguageCode.EN, service.getId(), "Leadership",
-                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "-degree", "ref-1", 0, 24,
+                managerPhone, new CreateInstitutionalProviderRequest("Leader", service.getId(), "Leadership",
+                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam", 0, 24,
                         "No-show rule", 24));
-        providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
         return providerId;
     }
 

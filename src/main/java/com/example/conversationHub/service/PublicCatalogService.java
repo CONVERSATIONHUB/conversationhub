@@ -190,7 +190,6 @@ public class PublicCatalogService {
                 provider.getInstitution() == null ? null : provider.getInstitution().getName(),
                 service == null ? null : service.getServiceType(),
                 provider.getSpecialisation(),
-                provider.getVerificationStatus(),
                 modeLabel(provider.getServiceMode()),
                 provider.getLocation(),
                 service == null ? null : service.getChargeInformation(),
@@ -314,7 +313,8 @@ public class PublicCatalogService {
 
     private List<Provider> publiclyVisibleProviders() {
         return providerRepository
-                .findByPublishedTrueAndActiveTrueAndVerificationStatus(VerificationStatus.VERIFIED)
+                .findByPublishedTrueAndActiveTrueAndLifecycleStatus(
+                        com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE)
                 .stream()
                 .filter(this::isPubliclyVisible)
                 .toList();
@@ -323,7 +323,8 @@ public class PublicCatalogService {
     private boolean isPubliclyVisible(Provider provider) {
         return provider.isActive()
                 && provider.isPublished()
-                && provider.getVerificationStatus() == VerificationStatus.VERIFIED
+                && provider.getLifecycleStatus()
+                == com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE
                 && (provider.getInstitution() == null
                 || provider.getInstitution().getStatus().isOperational());
     }
@@ -455,7 +456,6 @@ public class PublicCatalogService {
                 provider.getName(),
                 provider.getSpecialisation(),
                 provider.getServiceMode(),
-                provider.getVerificationStatus(),
                 provider.getResponseDeadlineHours(),
                 provider.getCancellationRule(),
                 provider.getService() == null ? null : provider.getService().getServiceType(),

@@ -43,6 +43,17 @@ public class InstitutionAccessService {
             InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED,
             InstitutionPermission.REPORT_VIEW);
 
+    private static final Set<InstitutionPermission> INSTITUTION_MANAGER_PERMISSIONS = EnumSet.of(
+            InstitutionPermission.INSTITUTION_PROFILE_MANAGE,
+            InstitutionPermission.ROLE_MANAGE,
+            InstitutionPermission.STAFF_MANAGE,
+            InstitutionPermission.PROVIDER_MANAGE,
+            InstitutionPermission.PROVIDER_VERIFY,
+            InstitutionPermission.SCHEDULE_MANAGE_ALL,
+            InstitutionPermission.REPORT_VIEW,
+            InstitutionPermission.REPORT_EXPORT,
+            InstitutionPermission.AUDIT_VIEW);
+
     private final InstitutionRepository institutionRepository;
     private final InstitutionMembershipRepository membershipRepository;
     private final InstitutionStaffProviderRepository staffProviderRepository;
@@ -153,7 +164,14 @@ public class InstitutionAccessService {
                 || membership.getRole().getPermissions() == null) {
             return Set.of();
         }
-        return membership.getRole().getPermissions();
+        Set<InstitutionPermission> granted = membership.getRole().getPermissions();
+        if (membership.getUser() != null
+                && membership.getUser().getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
+            return granted.stream()
+                    .filter(permission -> !INSTITUTION_MANAGER_PERMISSIONS.contains(permission))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
+        return granted;
     }
 
     public boolean isOwnerManager(Long institutionId, AppUser user) {
@@ -216,6 +234,9 @@ public class InstitutionAccessService {
         if (provider.getUser() != null && actor != null
                 && Objects.equals(provider.getUser().getId(), actor.getId())) {
             return true;
+        }
+        if (actor != null && actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
+            return false;
         }
         Set<InstitutionPermission> granted = permissions(membership);
         if (granted.contains(InstitutionPermission.SCHEDULE_MANAGE_ALL)) {

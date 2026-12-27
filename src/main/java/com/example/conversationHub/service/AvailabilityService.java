@@ -162,6 +162,11 @@ public class AvailabilityService {
         }
         Provider provider = providerRepository.findById(providerId)
                 .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (!provider.isActive()
+                || provider.getLifecycleStatus()
+                != com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE) {
+            throw new ForbiddenException("Provider account is not active");
+        }
         if (provider.getInstitution() != null
                 && !provider.getInstitution().getStatus().isOperational()) {
             throw new ForbiddenException("Institution is not approved");
@@ -171,6 +176,12 @@ public class AvailabilityService {
             if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
                     && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
                 throw new ForbiddenException("Provider account access is required");
+            }
+            if (actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER
+                    && (provider.getInstitution() == null
+                    || !accessService.hasProviderPermission(provider.getInstitution().getId(), provider,
+                    actor, com.example.conversationHub.domain.enums.InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED))) {
+                throw new ForbiddenException("Assigned schedule-management permission is required");
             }
             return provider;
         }

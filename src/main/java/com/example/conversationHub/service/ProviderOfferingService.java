@@ -158,15 +158,24 @@ public class ProviderOfferingService {
                 && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
             throw new ForbiddenException("Only provider accounts can manage service offerings");
         }
-        return providerRepository.findByUserId(actor.getId())
+        Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
+        requireOperationalProvider(provider);
+        return provider;
     }
 
     private void requireApprovedProvider(Provider provider) {
-        if (provider.getVerificationStatus() != com.example.conversationHub.domain.enums.VerificationStatus.VERIFIED
-                || !provider.isActive()
+        if (!provider.isActive()
                 || provider.getLifecycleStatus() != com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE) {
-            throw new IllegalStateException("Provider must be approved and active before publishing services");
+            throw new IllegalStateException("Provider must be active before publishing services");
+        }
+    }
+
+    private void requireOperationalProvider(Provider provider) {
+        if (!provider.isActive()
+                || provider.getLifecycleStatus()
+                != com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE) {
+            throw new IllegalStateException("Provider must be active to manage services");
         }
     }
 }

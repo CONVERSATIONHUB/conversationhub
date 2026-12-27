@@ -7,10 +7,7 @@
         <div>
             <p class="section-badge">INDEPENDENT PROVIDER</p>
             <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="${providerProfile.name}">Provider Workspace</h1>
-            <p class="mt-2 text-sm text-ink/60"
-               th:text="${providerProfile.verificationStatus + ' · ' + providerProfile.lifecycleStatus + (providerProfile.published ? ' · Published' : ' · Not published') + (providerProfile.pendingReverification ? ' · Re-verification pending' : '')}">Status</p>
-            <p class="mt-2 text-xs text-amber-800" th:if="${providerProfile.latestDecisionReason != null and !providerProfile.latestDecisionReason.isBlank()}"
-               th:text="${'Latest review note: ' + providerProfile.latestDecisionReason}">Review note</p>
+            <p class="mt-2 text-sm text-ink/60" th:text="${providerProfile.lifecycleStatus}">ACTIVE</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a th:if="${providerProfile.published}" th:href="@{'/provider/' + ${providerProfile.id}}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">View public profile</a>
@@ -33,7 +30,7 @@
              aria-labelledby="profileCompletionTitle">
         <h2 id="profileCompletionTitle" class="font-semibold text-ink"
             th:text="${profileComplete} ? 'Profile information complete' : 'Complete your provider profile'">Complete your provider profile</h2>
-        <p class="mt-1 text-sm text-ink/65" th:text="${'Verification status: ' + providerProfile.verificationStatus + '. Your profile is not publicly bookable until the authorized verification workflow is available and your provider account is approved.'}">Verification status: PENDING.</p>
+        <p class="mt-1 text-sm text-ink/65">Your active profile and services are available immediately. You are responsible for the qualifications and permissions required for your services; Conversation Hub does not certify them.</p>
         <p th:if="${!profileComplete}" class="mt-2 text-sm text-ink/70" th:text="${'Still needed: ' + #strings.listJoin(missingProfileItems, ', ')}">Still needed: profile information</p>
     </section>
 
@@ -61,7 +58,7 @@
                 </div>
                 <button id="refreshOfferings" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
             </div>
-            <p class="text-xs text-ink/55">Pastoral services are always free. Paid counselling services require a price greater than zero and a currency. Offerings are only visible publicly when your provider profile is verified and published.</p>
+            <p class="text-xs text-ink/55">Pastoral services are always free. Paid counselling services require a price greater than zero and a currency. Active offerings appear on your published provider profile.</p>
             <form id="createOfferingForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
                 <label class="text-sm font-medium text-ink">Service name
                     <input class="field mt-1 w-full" name="name" required maxlength="150">
@@ -162,7 +159,7 @@
         <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerProfileTitle">
             <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROFILE & POLICIES</p>
             <h2 id="providerProfileTitle" class="font-display mt-1 text-2xl text-ink">Professional profile</h2>
-            <p class="mt-1 text-xs text-ink/55" th:text="${providerProfile.verificationStatus == T(com.example.conversationHub.domain.enums.VerificationStatus).VERIFIED ? 'Changes to your approved public profile wait for re-verification. Policy fields and timezone apply immediately.' : 'Complete your own profile here. Your private details are not public while verification is pending.'}">Complete your own profile here.</p>
+            <p class="mt-1 text-xs text-ink/55">Profile changes take effect immediately.</p>
             <form id="providerProfileForm" class="mt-4 grid gap-3 sm:grid-cols-2">
                 <label class="text-sm font-medium text-ink">Display name
                     <input class="field mt-1 w-full" name="name" maxlength="150" th:value="${providerProfile.name}">
@@ -216,9 +213,6 @@
                 <label class="text-sm font-medium text-ink sm:col-span-2">Qualifications
                     <textarea class="field mt-1 w-full" name="qualifications" rows="3" maxlength="2000" th:text="${providerProfile.qualifications}"></textarea>
                 </label>
-                <label class="text-sm font-medium text-ink sm:col-span-2">Identity details for verification
-                    <textarea class="field mt-1 w-full" name="identityDetails" rows="2" maxlength="2000" th:text="${providerProfile.identityDetails}"></textarea>
-                </label>
                 <label class="text-sm font-medium text-ink sm:col-span-2">Public service description
                     <textarea class="field mt-1 w-full" name="publicDescription" rows="2" maxlength="2000" th:text="${providerProfile.publicDescription}"></textarea>
                 </label>
@@ -238,16 +232,6 @@
             </form>
         </section>
 
-        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerDocumentsTitle">
-            <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">VERIFICATION EVIDENCE</p>
-            <h2 id="providerDocumentsTitle" class="font-display mt-1 text-2xl text-ink">Verification documents</h2>
-            <p class="mt-1 text-xs text-ink/55">Upload PDF, PNG, or JPEG evidence (max 5 MB). Documents are stored privately and never exposed publicly.</p>
-            <form id="providerDocumentForm" class="mt-4 flex flex-col gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:flex-row sm:items-center">
-                <input id="verificationFileInput" class="field min-w-0 flex-1" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required>
-                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Upload</button>
-            </form>
-            <div id="providerDocumentsList" class="mt-4 space-y-2" aria-live="polite"></div>
-        </section>
     </div>
     <script th:src="@{/js/tanzania-location-select.js}" defer></script>
     <script th:src="@{/js/provider-dashboard.js}" defer></script>

@@ -11,19 +11,30 @@
     if (institutionMenuToggle) institutionMenuToggle.setAttribute('aria-expanded', 'true');
     if (institutionSubmenu) institutionSubmenu.hidden = false;
 
-    const showOperation = operationId => {
+    const showOperation = (operationId, preferredLink = null) => {
         const selected = operationSections.find(section => section.id === operationId)
             || operationSections[0];
+        const matchingLinks = operationLinks.filter(link =>
+            link.dataset.institutionOperationLink === selected?.dataset.institutionOperation);
+        const selectedLink = matchingLinks.includes(preferredLink) ? preferredLink : matchingLinks[0];
         operationSections.forEach(section => {
             section.hidden = section !== selected;
         });
         operationLinks.forEach(link => {
-            if (link.dataset.institutionOperationLink === selected?.dataset.institutionOperation) {
+            if (link === selectedLink) {
                 link.setAttribute('aria-current', 'page');
             } else {
                 link.removeAttribute('aria-current');
             }
         });
+        const overviewLink = document.querySelector('.app-sidebar-nav a[data-nav-route="/dashboard/institution"]');
+        if (overviewLink) {
+            if (selected?.dataset.institutionOperation === 'overview') {
+                overviewLink.setAttribute('aria-current', 'page');
+            } else {
+                overviewLink.removeAttribute('aria-current');
+            }
+        }
     };
 
     showOperation(window.location.hash.slice(1));
@@ -33,7 +44,7 @@
         if (!section) return;
         event.preventDefault();
         window.history.pushState(null, '', link.href);
-        showOperation(section.id);
+        showOperation(section.id, link);
         section.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }));
     window.addEventListener('popstate', () => showOperation(window.location.hash.slice(1)));
@@ -41,16 +52,19 @@
     const institutionId = root.dataset.institutionId;
     const canManageProfile = root.dataset.canManageProfile === 'true';
     const canManageStaff = root.dataset.canManageStaff === 'true';
+    const isPrimaryManager = root.dataset.isPrimaryManager === 'true';
     const canManageRoles = root.dataset.canManageRoles === 'true';
     const canViewProviders = root.dataset.canViewProviders === 'true';
     const canManageProviders = root.dataset.canManageProviders === 'true';
-    const canVerifyProviders = root.dataset.canVerifyProviders === 'true';
     const canManageSchedules = root.dataset.canManageSchedules === 'true';
     const canViewBookings = root.dataset.canViewBookings === 'true';
     const canDecideBookings = root.dataset.canDecideBookings === 'true';
     const canCancelBookings = root.dataset.canCancelBookings === 'true';
     const feedback = document.getElementById('institutionOpsFeedback');
     const state = { roles: [], assignableRoles: [], permissions: [], providers: [] };
+    let staffMembers = [];
+    let staffLoaded = false;
+    const staffText = key => root.dataset[`staff${key.charAt(0).toUpperCase()}${key.slice(1)}`] || '';
     let operationPending = false;
     const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
     const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
@@ -187,7 +201,7 @@
 
     const loadProviders = async () => {
         const list = document.getElementById('providerList');
-        if (!canViewProviders && !canManageProviders && !canVerifyProviders) return;
+        if (!canViewProviders && !canManageProviders) return;
         if (!list) return;
         list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading institutional providers…'));
         try {
@@ -205,38 +219,12 @@
                     provider.location
                 ].filter(Boolean);
                 summary.append(element('p', 'mt-1 text-sm text-ink/55', metaParts.join(' · ')));
-                const statusParts = [
-                    provider.active ? (provider.published ? 'Published' : 'Not published') : 'Inactive',
-                    provider.verificationStatus || 'UNVERIFIED'
-                ];
-                if (provider.pendingReverification) statusParts.push('Re-verification pending');
-                summary.append(element('p', 'mt-1 text-xs text-ink/50', statusParts.join(' · ')));
+                summary.append(element('p', 'mt-1 text-xs text-ink/50', provider.active ? 'Active' : 'Inactive'));
                 header.append(summary);
 
                 const badges = element('div', 'flex flex-wrap items-center gap-2');
-                if (canVerifyProviders && (provider.verificationStatus === 'PENDING' || provider.pendingReverification)) {
-                    badges.append(actionButton('Verify', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => withFeedback(async () => {
-                            await request(`${apiRoot}/providers/${provider.id}/verify`, 'POST');
-                            await Promise.all([loadProviders(), renderStaff()]);
-                        }, 'Provider verified.')));
-                    badges.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => {
-                            const reason = window.prompt('Reason for rejecting this provider (required):');
-                            if (reason === null) return;
-                            if (!reason.trim()) {
-                                showMessage('A rejection reason is required.', true);
-                                return;
-                            }
-                            withFeedback(async () => {
-                                await request(`${apiRoot}/providers/${provider.id}/reject`, 'POST', { reason: reason.trim() });
-                                await Promise.all([loadProviders(), renderStaff()]);
-                            }, 'Provider rejected.');
-                        }));
-                } else {
-                    badges.append(element('span', 'rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand',
-                        provider.published ? 'Published' : (provider.verificationStatus || 'Unpublished')));
-                }
+                badges.append(element('span', 'rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand',
+                    provider.active ? 'Active' : 'Inactive'));
                 header.append(badges);
                 card.append(header);
 
@@ -459,98 +447,159 @@
         if (!state.roles.length) list.append(element('p', 'py-4 text-sm text-ink/55', 'No institution roles found.'));
     };
 
+    const renderStaffList = () => {
+        const list = document.getElementById('staffList');
+        if (!list || !staffLoaded) return;
+        list.replaceChildren();
+        if (!staffMembers.length) {
+            list.append(element('p', 'py-4 text-sm text-ink/55', staffText('empty')));
+            list.setAttribute('aria-busy', 'false');
+            return;
+        }
+
+        const query = document.getElementById('staffSearch')?.value.trim().toLocaleLowerCase() || '';
+        const status = document.getElementById('staffStatusFilter')?.value || 'all';
+        const visibleStaff = staffMembers.filter(staff => {
+            const matchesStatus = status === 'all' || (status === 'active' ? staff.active : !staff.active);
+            const searchable = [staff.name, staff.email, staff.phone]
+                .filter(Boolean).join(' ').toLocaleLowerCase();
+            return matchesStatus && (!query || searchable.includes(query));
+        });
+        if (!visibleStaff.length) {
+            list.append(element('p', 'py-4 text-sm text-ink/55', staffText('noResults')));
+            list.setAttribute('aria-busy', 'false');
+            return;
+        }
+
+        visibleStaff.forEach(staff => {
+            const card = element('article', 'rounded-2xl border border-ink/10 bg-cream/60 p-4');
+            const header = element('div', 'flex flex-wrap items-start justify-between gap-3');
+            const identity = element('div', 'min-w-0');
+            identity.append(element('h3', 'font-semibold text-ink', staff.name));
+            identity.append(element('p', 'mt-1 text-xs text-ink/60',
+                `${staffText('role')}: ${staff.roleName || staffText('noRole')}`));
+            identity.append(element('p', 'mt-1 text-xs text-ink/60',
+                `${staffText('membership')}: ${staff.active ? staffText('active') : staffText('inactive')} · ${staffText('verification')}: ${staff.verified ? staffText('verified') : staffText('pending')}`));
+            header.append(identity);
+
+            const actions = element('div', 'flex flex-wrap gap-2');
+            if (!staff.verified && staff.active) {
+                actions.append(actionButton(staffText('verifyAction'), 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
+                    () => staffAction(staff.id, 'verify', staffText('verifySuccess'))));
+                actions.append(actionButton(staffText('rejectAction'), 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
+                    () => staffAction(staff.id, 'reject', staffText('rejectSuccess'))));
+            }
+            if (staff.active && !isPrimaryManager) {
+                actions.append(actionButton(staffText('removeAction'), 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
+                    () => {
+                        const confirmation = staffText('removeConfirm').replace('{name}', staff.name);
+                        if (window.confirm(confirmation)) {
+                            staffAction(staff.id, 'remove', staffText('removeSuccess'));
+                        }
+                    }));
+            }
+            header.append(actions);
+            card.append(header);
+
+            const details = document.createElement('details');
+            details.className = 'mt-3 border-t border-ink/10 pt-3';
+            const summary = element('summary', 'cursor-pointer text-sm font-semibold text-brand', staffText('details'));
+            details.append(summary);
+            const info = element('dl', 'mt-2 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2');
+            [
+                ['email', staff.email || '—'],
+                ['phone', staff.phone || '—'],
+                ['role', staff.roleName || staffText('noRole')],
+                ['membership', staff.active ? staffText('active') : staffText('inactive')],
+                ['verification', staff.verified ? staffText('verified') : staffText('pending')]
+            ].forEach(([label, value]) => {
+                info.append(element('dt', 'font-medium text-ink/60', staffText(label)));
+                info.append(element('dd', 'min-w-0 break-words text-ink', value));
+            });
+            details.append(info);
+            details.addEventListener('toggle', () => {
+                summary.textContent = details.open ? staffText('hideDetails') : staffText('details');
+            });
+            card.append(details);
+
+            if (canManageStaff && state.assignableRoles.length) {
+                const roleForm = element('form', 'mt-3 flex flex-wrap items-end gap-2');
+                const roleLabel = element('label', 'min-w-0 flex-1 text-xs font-medium text-ink/70', staffText('changeRole'));
+                const select = element('select', 'field mt-1 w-full');
+                select.setAttribute('aria-label', `${staffText('changeRole')}: ${staff.name}`);
+                let hasCurrent = false;
+                state.assignableRoles.forEach(role => {
+                    const selected = role.id === staff.roleId;
+                    if (selected) hasCurrent = true;
+                    select.add(new Option(role.name, String(role.id), false, selected));
+                });
+                if (!hasCurrent && staff.roleId) {
+                    const currentOpt = new Option(`${staff.roleName || staffText('noRole')} (${staffText('currentRole')})`, String(staff.roleId), true, true);
+                    currentOpt.disabled = true;
+                    select.prepend(currentOpt);
+                }
+                roleLabel.append(select);
+                roleForm.append(roleLabel);
+                const saveRole = element('button', 'btn-soft rounded-xl px-3 py-2 text-xs font-semibold', staffText('updateRole'));
+                saveRole.type = 'submit';
+                roleForm.append(saveRole);
+                roleForm.addEventListener('submit', event => {
+                    event.preventDefault();
+                    withFeedback(async () => {
+                        await request(`${apiRoot}/staff/${staff.id}/role`, 'PUT', { roleId: Number(select.value) });
+                        await renderStaff();
+                    }, staffText('roleSuccess')).then(() => document.getElementById('refreshStaff')?.focus());
+                });
+                card.append(roleForm);
+            }
+
+            const providerTemplate = document.getElementById('institutionProviderOptions');
+            if (providerTemplate && providerTemplate.content.querySelector('option')) {
+                const providerForm = element('form', 'mt-3 space-y-2 border-t border-ink/10 pt-3');
+                const providerLabel = element('label', 'block text-xs font-medium text-ink/70', staffText('providerScope'));
+                const select = element('select', 'field mt-1 min-h-24 w-full');
+                select.multiple = true;
+                select.setAttribute('aria-label', `${staffText('providerScope')}: ${staff.name}`);
+                providerTemplate.content.querySelectorAll('option').forEach(option => {
+                    const clone = option.cloneNode(true);
+                    clone.selected = (staff.providerIds || []).includes(Number(clone.value));
+                    select.append(clone);
+                });
+                providerLabel.append(select);
+                providerForm.append(providerLabel);
+                const saveProviders = element('button', 'btn-soft rounded-xl px-3 py-2 text-xs font-semibold', staffText('saveProviderScope'));
+                saveProviders.type = 'submit';
+                providerForm.append(saveProviders);
+                providerForm.addEventListener('submit', event => {
+                    event.preventDefault();
+                    withFeedback(async () => {
+                        const providerIds = [...select.selectedOptions].map(option => Number(option.value));
+                        await request(`${apiRoot}/staff/${staff.id}/providers`, 'PUT', { providerIds });
+                        await renderStaff();
+                    }, staffText('providerSuccess')).then(() => document.getElementById('refreshStaff')?.focus());
+                });
+                card.append(providerForm);
+            }
+            list.append(card);
+        });
+        list.setAttribute('aria-busy', 'false');
+    };
+
     const renderStaff = async () => {
         const list = document.getElementById('staffList');
         if (!canManageStaff || !list) return;
+        staffLoaded = false;
+        list.setAttribute('aria-busy', 'true');
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', staffText('loading')));
         try {
-            const staffMembers = await request(`${apiRoot}/staff`) || [];
-            list.replaceChildren();
-            staffMembers.forEach(staff => {
-                const card = element('article', 'rounded-2xl border border-ink/10 bg-cream/60 p-4');
-                const header = element('div', 'flex flex-wrap items-start justify-between gap-3');
-                const identity = element('div');
-                identity.append(element('h3', 'font-semibold text-ink', staff.name));
-                identity.append(element('p', 'mt-1 text-sm text-ink/55',
-                    `${staff.phone}${staff.email ? ` · ${staff.email}` : ''}`));
-                identity.append(element('p', 'mt-1 text-xs text-ink/50',
-                    `${staff.roleName || 'No role'} · ${staff.verified ? 'Verified' : 'Verification pending'} · ${staff.active ? 'Active' : 'Inactive'}`));
-                header.append(identity);
-                const actions = element('div', 'flex flex-wrap gap-2');
-                if (!staff.verified && staff.active) {
-                    actions.append(actionButton('Verify', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => staffAction(staff.id, 'verify', 'Staff member verified.')));
-                    actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => staffAction(staff.id, 'reject', 'Pending staff membership rejected.')));
-                }
-                if (staff.active) {
-                    actions.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                        () => {
-                            if (window.confirm(`Remove ${staff.name} from this institution?`)) {
-                                staffAction(staff.id, 'remove', 'Staff member removed.');
-                            }
-                        }));
-                }
-                header.append(actions);
-                card.append(header);
-
-                if (canManageStaff && state.assignableRoles.length) {
-                    const roleForm = element('form', 'mt-3 flex flex-wrap gap-2');
-                    const select = element('select', 'field min-w-0 flex-1');
-                    let hasCurrent = false;
-                    state.assignableRoles.forEach(role => {
-                        const selected = role.id === staff.roleId;
-                        if (selected) hasCurrent = true;
-                        select.add(new Option(role.name, String(role.id), false, selected));
-                    });
-                    if (!hasCurrent && staff.roleId) {
-                        const currentOpt = new Option(`${staff.roleName || 'Current role'} (current)`, String(staff.roleId), true, true);
-                        currentOpt.disabled = true;
-                        select.prepend(currentOpt);
-                    }
-                    roleForm.append(select);
-                    const saveRole = element('button', 'btn-soft rounded-xl px-3 py-2 text-xs font-semibold', 'Update role');
-                    saveRole.type = 'submit';
-                    roleForm.append(saveRole);
-                    roleForm.addEventListener('submit', event => {
-                        event.preventDefault();
-                        withFeedback(async () => {
-                            await request(`${apiRoot}/staff/${staff.id}/role`, 'PUT', { roleId: Number(select.value) });
-                            await renderStaff();
-                        }, 'Staff role updated.');
-                    });
-                    card.append(roleForm);
-                }
-
-                const providerTemplate = document.getElementById('institutionProviderOptions');
-                if (providerTemplate && providerTemplate.content.querySelector('option')) {
-                    const providerForm = element('form', 'mt-3 space-y-2 border-t border-ink/10 pt-3');
-                    providerForm.append(element('p', 'text-xs font-semibold text-ink/65', 'Provider access scope'));
-                    const select = element('select', 'field min-h-24 w-full');
-                    select.multiple = true;
-                    providerTemplate.content.querySelectorAll('option').forEach(option => {
-                        const clone = option.cloneNode(true);
-                        clone.selected = (staff.providerIds || []).includes(Number(clone.value));
-                        select.append(clone);
-                    });
-                    providerForm.append(select);
-                    const saveProviders = element('button', 'btn-soft rounded-xl px-3 py-2 text-xs font-semibold', 'Save provider scope');
-                    saveProviders.type = 'submit';
-                    providerForm.append(saveProviders);
-                    providerForm.addEventListener('submit', event => {
-                        event.preventDefault();
-                        withFeedback(async () => {
-                            const providerIds = [...select.selectedOptions].map(option => Number(option.value));
-                            await request(`${apiRoot}/staff/${staff.id}/providers`, 'PUT', { providerIds });
-                            await renderStaff();
-                        }, 'Provider scope updated.');
-                    });
-                    card.append(providerForm);
-                }
-                list.append(card);
-            });
-            if (!staffMembers.length) list.append(element('p', 'py-4 text-sm text-ink/55', 'No staff members are registered.'));
+            staffMembers = await request(`${apiRoot}/staff`) || [];
+            staffLoaded = true;
+            renderStaffList();
         } catch (error) {
-            list.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
+            staffLoaded = false;
+            list.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', staffText('loadError')));
+            list.setAttribute('aria-busy', 'false');
+            showMessage(error.message || staffText('loadError'), true);
         }
     };
 
@@ -566,6 +615,7 @@
             await request(`${apiRoot}/staff/${userId}/${operation}`, 'POST');
             await renderStaff();
         }, successMessage);
+        document.getElementById('refreshStaff')?.focus();
     };
 
     const loadSchedules = async () => {
@@ -841,19 +891,12 @@
         withFeedback(async () => {
             await request(`${apiRoot}/providers`, 'POST', {
                 name: emptyToNull(form.get('name')),
-                phone: emptyToNull(form.get('phone')),
-                email: emptyToNull(form.get('email')),
-                password: String(form.get('password') || ''),
-                languageCode: form.get('languageCode'),
                 serviceId: Number(form.get('serviceId')),
                 specialisation: emptyToNull(form.get('specialisation')),
                 serviceMode: form.get('serviceMode'),
                 responseDeadlineHours: Number(form.get('responseDeadlineHours')),
                 cancellationRule: emptyToNull(form.get('cancellationRule')),
                 location: emptyToNull(form.get('location')),
-                identityDetails: emptyToNull(form.get('identityDetails')),
-                qualifications: emptyToNull(form.get('qualifications')),
-                documentReference: emptyToNull(form.get('documentReference')),
                 minLeadTimeHours: numberOrNull(form.get('minLeadTimeHours')),
                 cancellationCutoffHours: numberOrNull(form.get('cancellationCutoffHours')),
                 noShowRule: emptyToNull(form.get('noShowRule')),
@@ -863,7 +906,7 @@
             const details = formElement.closest('details');
             if (details) details.open = false;
             await Promise.all([loadProviders(), renderStaff(), loadSchedules()]);
-        }, 'Institutional provider created and submitted for verification.');
+        }, 'Institutional provider record created and active.');
     });
 
     document.getElementById('createStaffForm')?.addEventListener('submit', event => {
@@ -983,6 +1026,8 @@
     document.getElementById('refreshSchedules')?.addEventListener('click', loadSchedules);
     document.getElementById('refreshProviders')?.addEventListener('click', loadProviders);
     document.getElementById('refreshStaff')?.addEventListener('click', renderStaff);
+    document.getElementById('staffSearch')?.addEventListener('input', renderStaffList);
+    document.getElementById('staffStatusFilter')?.addEventListener('change', renderStaffList);
     document.getElementById('refreshRoles')?.addEventListener('click', () =>
         withFeedback(async () => {
             await Promise.all([loadRoles(), loadAssignableRoles()]);
@@ -1000,6 +1045,11 @@
                 loadReschedules(), loadInstitutionAudit()]);
         } catch (error) {
             showMessage(error.message || 'Institution operations could not be loaded.', true);
+            const staffList = document.getElementById('staffList');
+            if (staffList?.getAttribute('aria-busy') === 'true') {
+                staffList.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', staffText('loadError')));
+                staffList.setAttribute('aria-busy', 'false');
+            }
         }
     })();
 })();

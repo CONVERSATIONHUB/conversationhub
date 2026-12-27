@@ -78,12 +78,15 @@ public class WebRoleVisibilityService {
                 .sorted()
                 .collect(Collectors.joining(", "));
 
-        boolean canListInstitutionProviders = memberships.stream()
+        boolean canListInstitutionProviders = accountType != AccountType.INSTITUTIONAL_PROVIDER && memberships.stream()
                 .anyMatch(membership -> accessService.permissions(membership).stream()
                         .anyMatch(InstitutionAccessService.PROVIDER_LIST_PERMISSIONS::contains));
 
-        boolean bookings = seeker || ownProvider
-                || effective.contains(InstitutionPermission.BOOKING_VIEW);
+        boolean bookings = seeker || (ownProvider && accountType == AccountType.INDEPENDENT_PROVIDER)
+                || effective.contains(InstitutionPermission.BOOKING_VIEW)
+                || (accountType == AccountType.INSTITUTIONAL_PROVIDER
+                && (effective.contains(InstitutionPermission.BOOKING_DECIDE)
+                || effective.contains(InstitutionPermission.BOOKING_CANCEL)));
         boolean bookingDecide = !seeker && !mainAdmin
                 && (effective.contains(InstitutionPermission.BOOKING_DECIDE)
                 || (ownProvider && accountType == AccountType.INDEPENDENT_PROVIDER));

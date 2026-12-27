@@ -94,7 +94,7 @@ public class BookingService {
         Provider provider = providerRepository.findById(request.providerId())
                 .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
         if (!provider.isActive() || !provider.isPublished()
-                || provider.getVerificationStatus() != VerificationStatus.VERIFIED) {
+                || provider.getLifecycleStatus() != com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE) {
             throw new IllegalArgumentException("Provider is not available for bookings");
         }
         if (provider.getService() == null || !provider.getService().isActive()) {
@@ -418,6 +418,9 @@ public class BookingService {
         requireProviderAccount(user);
         Provider provider = providerRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
+        if (user.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER && !canView(user, provider)) {
+            throw new ForbiddenException("Booking view permission is required for this institutional provider");
+        }
         return bookingRepository.findByProviderId(provider.getId()).stream()
                 .map(booking -> toView(booking, user))
                 .toList();
@@ -516,6 +519,9 @@ public class BookingService {
         boolean owner = Objects.equals(booking.getSeeker().getId(), user.getId());
         boolean ownProvider = user.getProvider() != null
                 && Objects.equals(user.getProvider().getId(), booking.getProvider().getId());
+        if (ownProvider && booking.getProvider().getInstitution() != null) {
+            ownProvider = canView(user, booking.getProvider());
+        }
         if (!owner && !ownProvider && !canView(user, booking.getProvider())) {
             throw new ForbiddenException("Not authorised to view this booking");
         }
@@ -732,6 +738,11 @@ public class BookingService {
             return provider.getUser() != null
                     && Objects.equals(provider.getUser().getId(), actor.getId());
         }
+        if (actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER
+                && (provider.getUser() == null
+                || !Objects.equals(provider.getUser().getId(), actor.getId()))) {
+            return false;
+        }
         Long institutionId = provider.getInstitution().getId();
         return accessService.hasProviderPermission(institutionId, provider, actor, permission);
     }
@@ -863,9 +874,13 @@ public class BookingService {
     }
 
     private AppUser currentUser(String username) {
-        return userRepository.findByPhone(username)
+        AppUser user = userRepository.findByPhone(username)
                 .or(() -> userRepository.findByEmail(username))
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + username));
+        if (!user.isActive()) {
+            throw new ForbiddenException("Account is suspended");
+        }
+        return user;
     }
 
     private void requireAccountType(AppUser user, AccountType accountType, String message) {

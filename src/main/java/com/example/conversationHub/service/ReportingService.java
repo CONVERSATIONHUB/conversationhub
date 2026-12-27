@@ -67,8 +67,8 @@ public class ReportingService {
                     row.getCount());
         }
         Map<String, Long> providersByStatus = new LinkedHashMap<>();
-        for (var status : com.example.conversationHub.domain.enums.VerificationStatus.values()) {
-            providersByStatus.put(status.name(), providerRepository.countByVerificationStatus(status));
+        for (var status : com.example.conversationHub.domain.enums.ProviderLifecycleStatus.values()) {
+            providersByStatus.put(status.name(), providerRepository.countByLifecycleStatus(status));
         }
 
         Map<String, Long> bookingsByCategory = new LinkedHashMap<>();

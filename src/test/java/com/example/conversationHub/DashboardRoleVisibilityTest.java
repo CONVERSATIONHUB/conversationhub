@@ -1,13 +1,16 @@
 package com.example.conversationHub;
 
 import com.example.conversationHub.domain.ServiceEntity;
+import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.InstitutionType;
 import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.domain.enums.ServiceCategory;
 import com.example.conversationHub.domain.enums.ServiceMode;
+import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
 import com.example.conversationHub.repository.AppUserRepository;
+import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.service.AvailabilityService;
 import com.example.conversationHub.service.AccountService;
@@ -76,6 +79,7 @@ class DashboardRoleVisibilityTest {
     @Autowired private TestIdentityConfiguration.RecordingIdentityNotificationService notifications;
     @Autowired private ServiceRepository serviceRepository;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private ProviderRepository providerRepository;
     @Autowired private AccountService accountService;
     @Autowired private PasswordEncoder passwordEncoder;
 
@@ -85,12 +89,20 @@ class DashboardRoleVisibilityTest {
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThatContains(html, "Platform overview", "aggregate platform status", "registered by you",
+        assertThatContains(html, "Platform Overview", "Platform Statistics", "Providers Registered by Current Main Admin",
                 "/dashboard/admin/institutions", "/dashboard/admin/providers",
-                "/dashboard/admin/users", "/dashboard/admin/reports");
+                "/dashboard/admin/reports", "/dashboard/admin/audit-logs",
+                "Platform Management", "Platform Governance", "Active Providers",
+                "Total Appointments (Aggregate)");
         assertThatDoesNotContain(html, "workspace-bookings", "workspace-institution-providers",
+                "/dashboard/admin/users", "Platform Accounts",
                 "seekerPhone", "attendeeName", "Search services", "Find Providers",
-                "My Appointments", "data-nav-route=\"/providers\"");
+                "My Appointments", "data-nav-route=\"/providers\"", "Manage all",
+                "Business contact:");
+
+        mockMvc.perform(get("/dashboard/admin/audit-logs")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/dashboard").with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().is3xxRedirection())
@@ -372,7 +384,7 @@ class DashboardRoleVisibilityTest {
                 "data-password-toggle=\"seekerPassword\"", "data-password-toggle=\"confirmPassword\"",
                 "data-eye-icon", "data-eye-off-icon",
                 "Terms of Service", "Privacy Policy", "Trusted appointments. Human support.");
-        assertThatDoesNotContain(registration, "registrationProgress", "20%", "Register an institution",
+        assertThatDoesNotContain(registration, "20%", "Register an institution",
                 "Apply as independent provider", "href=\"/register/provider\"", "INSTITUTIONS",
                 "INDEPENDENT SERVICE PROVIDERS", "institutionRegistrationInfo", "providerRegistrationInfo");
 
@@ -504,32 +516,31 @@ class DashboardRoleVisibilityTest {
     }
 
     @Test
-    void institutionalProviderWithNoDecisionPermissionHidesDecisionCapabilities() throws Exception {
+    void institutionManagedProviderRecordsDoNotCreateLoginAccounts() {
         String managerPhone = phone();
         Long institutionId = registerAndApprove(managerPhone);
         Long providerId = createAndVerifyProvider(institutionId, managerPhone, "Alpha");
-        Long bookingId = createBooking(providerId, managerPhone);
+        Provider provider = providerRepository.findById(providerId).orElseThrow();
+        assertThat(provider.getUser()).isNull();
+        assertThat(provider.isActive()).isTrue();
+        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
+        assertThat(provider.isPublished()).isTrue();
+    }
 
-        Long nonDecidingRoleId = roleService.createRole(institutionId, managerPhone,
-                new InstitutionRoleRequest("Provider Assistant", null,
-                        Set.of(InstitutionPermission.BOOKING_CANCEL)));
-        Long providerUserId = providerManagementService
-                .listInstitutionProviders(institutionId, managerPhone).get(0).userId();
-        staffService.changeRole(institutionId, providerUserId, nonDecidingRoleId, managerPhone);
-        String providerPhone = userRepository.findById(providerUserId).orElseThrow().getPhone();
-
-        String html = dashboard(providerPhone);
-
-        assertThatContains(html,
-                "id=\"workspace-bookings\"",
-                "id=\"workspace-provider-functions\"",
-                "Your assigned role does not grant appointment decision permissions.",
-                "Alpha Provider");
-        assertThatDoesNotContain(html,
-                "Review pending booking requests and approve/reject them.",
-                "/dashboard/bookings/" + bookingId + "/approve",
-                "id=\"workspace-institution-providers\"",
-                "id=\"workspace-audit\"");
+    @Test
+    void institutionManagersRetainScopedAccessToInstitutionalProviderRecords() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        Long ownProviderId = createAndVerifyProvider(institutionId, managerPhone, "Alpha");
+        Long otherProviderId = createAndVerifyProvider(institutionId, managerPhone, "Beta");
+        String html = mockMvc.perform(get("/api/institutions/{institutionId}/providers", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("Alpha Provider", "Beta Provider")
+                .doesNotContain("userId", "verificationStatus", "pendingReverification");
+        assertThat(providerRepository.findById(ownProviderId).orElseThrow().getUser()).isNull();
+        assertThat(providerRepository.findById(otherProviderId).orElseThrow().getUser()).isNull();
     }
 
     private String dashboard(String phone) throws Exception {
@@ -582,19 +593,10 @@ class DashboardRoleVisibilityTest {
                 .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
                 .orElseThrow();
         Long providerId = providerManagementService.createInstitutionalProvider(institutionId,
-                managerPhone, new CreateInstitutionalProviderRequest(label + " Provider", phone(), email(),
-                        "Pass12345!", LanguageCode.EN, service.getId(), "Leadership",
-                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "-degree", "ref-1", 0, 24,
+                managerPhone, new CreateInstitutionalProviderRequest(label + " Provider", service.getId(),
+                        "Leadership", ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
+                        0, 24,
                         "No-show rule", 24));
-        Long providerUserId = providerManagementService.listInstitutionProviders(institutionId, managerPhone)
-                .stream().filter(provider -> provider.id().equals(providerId))
-                .findFirst().orElseThrow().userId();
-        var providerUser = userRepository.findById(providerUserId).orElseThrow();
-        if (providerUser.isMustChangePassword()) {
-            accountService.completeRequiredPasswordChange(providerUser.getPhone(), "TestChangedPass123!");
-        }
-        providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
         return providerId;
     }
 

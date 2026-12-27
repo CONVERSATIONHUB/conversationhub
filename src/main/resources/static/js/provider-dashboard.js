@@ -258,26 +258,6 @@
         }
     };
 
-    const loadDocuments = async () => {
-        const list = document.getElementById('providerDocumentsList');
-        if (!list) return;
-        try {
-            const docs = await request('/api/providers/me/documents') || [];
-            list.replaceChildren();
-            docs.forEach(doc => {
-                const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/10 bg-cream/60 p-3');
-                row.append(el('span', 'text-sm text-ink', `${doc.originalFilename} (${Math.ceil(doc.sizeBytes / 1024)} KB)`));
-                const link = el('a', 'text-xs font-semibold text-brand hover:underline', 'Download');
-                link.href = `/api/providers/me/documents/${doc.id}`;
-                row.append(link);
-                list.append(row);
-            });
-            if (!docs.length) list.append(el('p', 'text-xs text-ink/55', 'No verification documents uploaded yet.'));
-        } catch (error) {
-            list.replaceChildren(el('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
-        }
-    };
-
     const syncOfferingPricingControls = () => {
         const category = document.getElementById('offeringCategory')?.value;
         const freeBox = document.getElementById('offeringFreeCheckbox');
@@ -403,31 +383,7 @@
                 noShowRule: emptyToNull(form.get('noShowRule')),
                 noShowRestrictionHours: numOrNull(form.get('noShowRestrictionHours'))
             });
-        }, 'Profile saved. Verified-field changes wait for re-verification.');
-    });
-
-    document.getElementById('providerDocumentForm')?.addEventListener('submit', event => {
-        event.preventDefault();
-        const input = document.getElementById('verificationFileInput');
-        if (!input?.files?.length) return showMessage('Choose a PDF, PNG, or JPEG file first.', true);
-        const data = new FormData();
-        data.append('file', input.files[0]);
-        withFeedback(async () => {
-            const headers = {};
-            if (csrfToken && csrfHeader) headers[csrfHeader] = csrfToken;
-            const response = await fetch('/api/providers/me/documents', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers,
-                body: data
-            });
-            const result = await response.json().catch(() => null);
-            if (!response.ok || result?.success === false) {
-                throw new Error(result?.message || `Upload failed (${response.status}).`);
-            }
-            input.value = '';
-            await loadDocuments();
-        }, 'Verification document uploaded securely.');
+        }, 'Profile saved. Changes are active immediately.');
     });
 
     document.getElementById('refreshProviderBookings')?.addEventListener('click', () =>
@@ -438,5 +394,5 @@
         Promise.all([loadSchedule(), loadStats()]));
 
     syncOfferingPricingControls();
-    Promise.all([loadStats(), loadBookings(), loadReschedules(), loadOfferings(), loadSchedule(), loadDocuments()]);
+    Promise.all([loadStats(), loadBookings(), loadReschedules(), loadOfferings(), loadSchedule()]);
 })();

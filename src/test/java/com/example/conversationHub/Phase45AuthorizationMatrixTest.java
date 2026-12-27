@@ -178,7 +178,7 @@ class Phase45AuthorizationMatrixTest {
         assertThat(me).contains(ownBooking.seekerPhone()).doesNotContain(otherSeekerPhone, otherSeekerEmail);
 
         // Legitimate seeker booking page remains available.
-        mockMvc.perform(get("/book/" + providerId)
+        mockMvc.perform(get("/book/{providerId}", providerId).param("institution", institution.id().toString())
                         .with(user(ownBooking.seekerPhone()).roles(seekerRole.name())))
                 .andExpect(status().isOk());
     }
@@ -491,6 +491,7 @@ class Phase45AuthorizationMatrixTest {
                 .isEqualTo(AccountType.SEEKER);
 
         // Main Admin registration endpoint works for MAIN_ADMIN only.
+        String managerPhone = phone();
         String adminRegistrationResponse = mockMvc.perform(post("/api/auth/register/institution").with(csrf())
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name()))
                         .contentType("application/json")
@@ -498,22 +499,21 @@ class Phase45AuthorizationMatrixTest {
                                 + "\"location\":\"Ilala\",\"country\":\"Tanzania\",\"region\":\"Dar es Salaam\",\"contactPhone\":\"" + phone()
                                 + "\",\"contactEmail\":\"" + email() + "\",\"contactAddress\":\"Addr\","
                                 + "\"serviceCategories\":[\"INSTITUTIONAL\"]},"
-                                + "\"managerName\":\"Manager\",\"managerPhone\":\"" + phone()
+                                + "\"managerName\":\"Manager\",\"managerPhone\":\"" + managerPhone
                                 + "\",\"managerEmail\":\"" + email() + "\","
                         + "\"languageCode\":\"EN\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
-        java.util.regex.Matcher credentialMatcher = java.util.regex.Pattern
-                .compile("\\\"temporaryPassword\\\":\\\"([^\\\"]+)\\\"")
-                .matcher(adminRegistrationResponse);
-        assertThat(credentialMatcher.find()).isTrue();
-        String managerTemporaryPassword = credentialMatcher.group(1);
+        assertThat(adminRegistrationResponse).doesNotContain("temporaryPassword", "managerPhone");
+        String managerTemporaryPassword = notifications.temporaryPassword(managerPhone);
         String laterAdminInstitutionResponse = mockMvc.perform(get("/api/admin/institutions")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(laterAdminInstitutionResponse).doesNotContain(managerTemporaryPassword);
+        assertThat(laterAdminInstitutionResponse)
+                .doesNotContain(managerTemporaryPassword, "managerName", "contactPhone",
+                        "contactEmail", "contactAddress");
     }
 
     @Test
@@ -578,12 +578,9 @@ class Phase45AuthorizationMatrixTest {
                 .findByCategoryAndServiceType(ServiceCategory.INSTITUTIONAL, "Institutional appointment")
                 .orElseThrow();
         Long providerId = providerManagementService.createInstitutionalProvider(institutionId, managerPhone,
-                new CreateInstitutionalProviderRequest(label + " Provider", phone(), email(),
-                        "StrongPass123!", LanguageCode.EN, service.getId(), "Counselling",
-                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam",
-                        "National ID", "Qualification", "ref-phase45", 0, 24,
+                new CreateInstitutionalProviderRequest(label + " Provider", service.getId(), "Counselling",
+                        ServiceMode.IN_PERSON, 48, "Cancel before the day.", "Dar es Salaam", 0, 24,
                         "No-show rule", 24));
-        providerManagementService.verifyInstitutionalProvider(institutionId, providerId, managerPhone);
         return providerId;
     }
 
@@ -657,7 +654,9 @@ class Phase45AuthorizationMatrixTest {
     }
 
     private String phoneOf(Long providerId) {
-        return providerRepository.findById(providerId).orElseThrow().getUser().getPhone();
+        Provider provider = providerRepository.findById(providerId).orElseThrow();
+        return provider.getUser() != null ? provider.getUser().getPhone()
+                : provider.getRegisteredBy().getPhone();
     }
 
     private static String phone() {

@@ -164,25 +164,6 @@ public class InstitutionController {
         return ApiResponse.ok("Institutional provider updated", null);
     }
 
-    @PostMapping("/{institutionId}/providers/{providerId}/verify")
-    public ApiResponse verifyProvider(@PathVariable Long institutionId,
-                                      @PathVariable Long providerId,
-                                      Authentication authentication) {
-        providerManagementService.verifyInstitutionalProvider(
-                institutionId, providerId, authentication.getName());
-        return ApiResponse.ok("Institutional provider verified", null);
-    }
-
-    @PostMapping("/{institutionId}/providers/{providerId}/reject")
-    public ApiResponse rejectProvider(@PathVariable Long institutionId,
-                                      @PathVariable Long providerId,
-                                      Authentication authentication,
-                                      @Valid @RequestBody DecisionReasonRequest request) {
-        providerManagementService.rejectInstitutionalProvider(
-                institutionId, providerId, authentication.getName(), request.reason());
-        return ApiResponse.ok("Institutional provider rejected", null);
-    }
-
     // ---------------------------------------------------------------------
     // Institution-defined roles and permissions (FR-2.5)
     // ---------------------------------------------------------------------

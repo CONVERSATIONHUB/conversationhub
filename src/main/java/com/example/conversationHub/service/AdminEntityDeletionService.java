@@ -3,11 +3,8 @@ package com.example.conversationHub.service;
 import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.AdminDeletionType;
-import com.example.conversationHub.domain.enums.InstitutionStatus;
-import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
-import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.web.dto.AdminEntityDeletionRequest;
 import com.example.conversationHub.web.dto.ProviderDeletionTargetView;
 import com.example.conversationHub.web.exception.ForbiddenException;
@@ -27,31 +24,25 @@ public class AdminEntityDeletionService {
 
     private final AppUserRepository userRepository;
     private final InstitutionRepository institutionRepository;
-    private final ProviderRepository providerRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CurrentUserService currentUserService;
     private final UserAdminService userAdminService;
     private final InstitutionService institutionService;
-    private final ProviderManagementService providerManagementService;
     private final AuditService auditService;
 
     public AdminEntityDeletionService(AppUserRepository userRepository,
                                       InstitutionRepository institutionRepository,
-                                      ProviderRepository providerRepository,
                                       JdbcTemplate jdbcTemplate,
                                       CurrentUserService currentUserService,
                                       UserAdminService userAdminService,
                                       InstitutionService institutionService,
-                                      ProviderManagementService providerManagementService,
                                       AuditService auditService) {
         this.userRepository = userRepository;
         this.institutionRepository = institutionRepository;
-        this.providerRepository = providerRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.currentUserService = currentUserService;
         this.userAdminService = userAdminService;
         this.institutionService = institutionService;
-        this.providerManagementService = providerManagementService;
         this.auditService = auditService;
     }
 
@@ -61,6 +52,12 @@ public class AdminEntityDeletionService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         if (actor.getId().equals(id)) {
             throw new ForbiddenException("The Main Admin account cannot delete itself");
+        }
+        if (target.getAccountType() == AccountType.SEEKER
+                || target.getAccountType() == AccountType.INDEPENDENT_PROVIDER
+                || target.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
+            throw new ForbiddenException(
+                    "Individual Seeker and Provider accounts are not available to Main Administration");
         }
         String reason = validate(request);
         if (request.deletionType() == AdminDeletionType.PARTIAL) {
@@ -92,30 +89,17 @@ public class AdminEntityDeletionService {
     }
 
     public String deleteProvider(Long id, AdminEntityDeletionRequest request, String actorUsername) {
-        AppUser actor = requireAdmin(actorUsername);
-        providerRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
-        String reason = validate(request);
-        if (request.deletionType() == AdminDeletionType.PARTIAL) {
-            providerManagementService.changeAdminProviderLifecycle(id,
-                    ProviderLifecycleStatus.INACTIVE, reason, actorUsername);
-            recordDeletion(actor, "PROVIDER_PARTIALLY_DELETED", "PROVIDER", id, reason);
-            return "Provider deactivated; linked records were retained.";
-        }
-        requireNoLinkedRecords("provider", id);
-        providerRepository.deleteById(id);
-        providerRepository.flush();
-        recordDeletion(actor, "PROVIDER_PERMANENTLY_DELETED", "PROVIDER", id, reason);
-        return "Provider permanently deleted.";
+        requireAdmin(actorUsername);
+        validate(request);
+        throw new ForbiddenException(
+                "Individual provider records are not available to Main Administration");
     }
 
     @Transactional(readOnly = true)
     public List<ProviderDeletionTargetView> providerTargets(String actorUsername) {
         requireAdmin(actorUsername);
-        return providerRepository.findAll().stream()
-                .map(provider -> new ProviderDeletionTargetView(provider.getId(),
-                        provider.getInstitution() != null, provider.getLifecycleStatus()))
-                .toList();
+        throw new ForbiddenException(
+                "Individual provider records are not available to Main Administration");
     }
 
     private void requireNoLinkedRecords(String tableName, Long id) {

@@ -5,7 +5,7 @@
     <div class="glass mx-auto max-w-3xl rounded-[2rem] p-6 sm:p-8">
       <div class="section-badge">MAIN ADMIN</div>
       <h1 class="font-display mt-4 text-3xl text-ink">Create independent provider account</h1>
-      <p class="mt-2 text-sm text-ink/60">Create the provider’s account. They will complete their professional profile and submit their own verification information after first login.</p>
+      <p class="mt-2 text-sm text-ink/60">Create the provider's account. Their account becomes active immediately. They can complete their profile after signing in. Providers are responsible for the qualifications and permissions required for their services; Conversation Hub does not certify them.</p>
       <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert"></div>
       <p class="mt-4 text-xs text-ink/55"><span class="font-semibold text-red-600">*</span> Required fields. Email is optional.</p>
       <form th:action="@{/dashboard/admin/providers/independent/register}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
