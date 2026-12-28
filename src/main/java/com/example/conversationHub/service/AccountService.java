@@ -44,6 +44,10 @@ public class AccountService {
                               LanguageCode languageCode,
                               Institution institution,
                               boolean verified) {
+        if (accountType == AccountType.INSTITUTIONAL_PROVIDER) {
+            throw new IllegalArgumentException(
+                    "Institutional providers are institution-managed records, not login accounts");
+        }
         PasswordPolicy.validate(password);
         if (userRepository.existsByPhone(phone)) {
             throw new IllegalArgumentException("Phone number is already registered");

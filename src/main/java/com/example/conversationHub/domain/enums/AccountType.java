@@ -5,6 +5,8 @@ public enum AccountType {
     SEEKER,
     APPOINTMENT_OFFICER,
     CENTER_MANAGER,
+    /** Retained only to read historical database rows; cannot be assigned to new accounts. */
+    @Deprecated
     INSTITUTIONAL_PROVIDER,
     INDEPENDENT_PROVIDER,
     MAIN_ADMIN

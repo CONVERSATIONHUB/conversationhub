@@ -122,9 +122,6 @@ public class InstitutionService {
         if (request.languageCode() == null) {
             throw new IllegalArgumentException("Preferred language is required");
         }
-        if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
-            throw new NotificationDeliveryUnavailableException();
-        }
         requireMaxLength(details.name(), 200, "Institution name");
         requireMaxLength(details.country(), 100, "Country");
         requireMaxLength(details.region(), 100, "Region");
@@ -173,14 +170,14 @@ public class InstitutionService {
         }
         roleService.ensureDefaultRoles(saved, manager);
         ensureManagerMembership(saved, manager);
-        identityNotificationService.sendTemporaryPassword(manager.getPhone(), temporaryPassword);
         auditService.recordInstitution(admin, saved, "INSTITUTION_REGISTERED",
                 "INSTITUTION", saved.getId(), Map.of(
                         "status", saved.getStatus().name(),
                         "registeredByUserId", admin.getId(),
                         "primaryManagerUserId", manager.getId(),
                         "serviceCategories", serviceCategories.stream().map(Enum::name).sorted().toList()));
-        return new InstitutionRegistrationResult(saved.getId());
+        return new InstitutionRegistrationResult(saved.getId(), saved.getName(),
+                manager.getPhone(), temporaryPassword);
     }
 
     /** FR-2.5: manager-scoped update of the institution account details. */

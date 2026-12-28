@@ -92,28 +92,166 @@
         });
     }
 
-    root.querySelectorAll('[data-mark-read]').forEach(function (button) {
-        button.addEventListener('click', async function () {
+    const rescheduleDialog = root.querySelector('#seekerRescheduleDialog');
+    const rescheduleForm = root.querySelector('#seekerRescheduleForm');
+    const rescheduleSlot = root.querySelector('#seekerRescheduleSlot');
+    const rescheduleReason = root.querySelector('#seekerRescheduleReason');
+    const rescheduleFeedback = root.querySelector('#seekerRescheduleFeedback');
+    const rescheduleSubmit = root.querySelector('#seekerRescheduleSubmit');
+    const rescheduleCurrent = root.querySelector('#seekerRescheduleCurrent');
+    let activeRescheduleCard = null;
+    let rescheduleSubmitting = false;
+
+    function translated(name) {
+        return root.dataset[name] || '';
+    }
+    function showRescheduleError(message) {
+        if (rescheduleFeedback) rescheduleFeedback.textContent = message;
+    }
+    function parseLocalDateTime(value) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(value || '');
+        return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6] || 0)) : new Date(NaN);
+    }
+    function formatSlot(start, end) {
+        const startDate = parseLocalDateTime(start);
+        const endDate = parseLocalDateTime(end);
+        if (!Number.isFinite(startDate.getTime())) return '';
+        const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).format(startDate);
+        const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+        return date + ' · ' + time.format(startDate) + (Number.isFinite(endDate.getTime()) ? '–' + time.format(endDate) : '');
+    }
+    async function apiJson(url, options) {
+        let response;
+        try {
+            response = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { Accept: 'application/json' } }, options || {}));
+        } catch (_) {
+            throw { kind: 'network' };
+        }
+        const type = response.headers.get('content-type') || '';
+        const result = type.includes('application/json') ? await response.json().catch(function () { return null; }) : null;
+        if (!response.ok || (result && result.success === false)) {
+            throw { kind: 'http', status: response.status, message: result && result.message };
+        }
+        if (!result) throw { kind: response.redirected ? 'session' : 'server' };
+        return result.data;
+    }
+    function apiErrorMessage(error, isSlotLoad) {
+        if (error.kind === 'network') return translated('rescheduleNetwork');
+        if (error.kind === 'session') return translated('rescheduleSession');
+        if (error.kind === 'csrf') return translated('rescheduleCsrf');
+        if (error.kind === 'server' || error.status >= 500) return translated('rescheduleServer');
+        if (error.status === 401 || error.status === 403) return error.status === 401 ? translated('rescheduleSession') : translated('rescheduleForbidden');
+        if (error.status === 409) return translated('rescheduleUnavailable');
+        if (error.status === 400) return isSlotLoad ? translated('rescheduleLoadError') : translated('rescheduleValidation');
+        return isSlotLoad ? translated('rescheduleLoadError') : translated('rescheduleServer');
+    }
+    function updateRescheduleStatus(card, request) {
+        const button = card.querySelector('[data-open-reschedule]');
+        const status = card.querySelector('[data-reschedule-status]');
+        if (!status) return;
+        if (!request) {
+            status.hidden = true;
+            status.textContent = '';
+            if (button) { button.hidden = false; button.disabled = false; }
+            return;
+        }
+        const key = request.status === 'PENDING' ? 'reschedulePending' : request.status === 'APPROVED' ? 'rescheduleApproved' : request.status === 'REJECTED' ? 'rescheduleRejected' : null;
+        if (!key) return;
+        status.hidden = false;
+        status.textContent = translated(key) + (request.newSlotStart ? ' · ' + formatSlot(request.newSlotStart, request.newSlotEnd) : '');
+        if (button) { button.hidden = request.status === 'PENDING'; button.disabled = request.status === 'PENDING'; }
+    }
+    async function loadRescheduleStates() {
+        try {
+            const requests = await apiJson('/api/bookings/reschedules/mine');
+            const byBooking = new Map();
+            (Array.isArray(requests) ? requests : []).forEach(function (request) {
+                if (!byBooking.has(String(request.bookingId))) byBooking.set(String(request.bookingId), request);
+            });
+            cards.forEach(function (card) { updateRescheduleStatus(card, byBooking.get(String(card.dataset.bookingId))); });
+        } catch (error) {
+            cards.forEach(function (card) {
+                const button = card.querySelector('[data-open-reschedule]');
+                const status = card.querySelector('[data-reschedule-status]');
+                if (button) button.disabled = true;
+                if (status) { status.hidden = false; status.textContent = apiErrorMessage(error, true); }
+            });
+        }
+    }
+    async function openReschedule(card) {
+        activeRescheduleCard = card;
+        if (rescheduleCurrent) rescheduleCurrent.textContent = formatSlot(card.dataset.startTime, card.dataset.endTime) || card.querySelector('.seeker-appointment-meta span')?.textContent || '';
+        if (rescheduleFeedback) rescheduleFeedback.textContent = '';
+        rescheduleSlot.replaceChildren(new Option(translated('rescheduleLoading'), ''));
+        rescheduleSlot.disabled = true;
+        rescheduleDialog.showModal();
+        try {
+            const slots = await apiJson('/api/public/providers/' + encodeURIComponent(card.dataset.providerId) + '/slots');
+            rescheduleSlot.replaceChildren(new Option(translated('rescheduleChooseSlot'), ''));
+            const currentTime = parseLocalDateTime(card.dataset.startTime || '').getTime();
+            const earliestTime = Date.now() + Math.max(0, Number(card.dataset.minLeadHours || 0)) * 3600000;
+            (Array.isArray(slots) ? slots : []).forEach(function (slot) {
+                const startTime = parseLocalDateTime(slot && slot.startTime).getTime();
+                if (!slot || !slot.id || startTime === currentTime || startTime <= earliestTime) return;
+                rescheduleSlot.add(new Option(formatSlot(slot.startTime, slot.endTime), String(slot.id)));
+            });
+            if (rescheduleSlot.options.length === 1) {
+                rescheduleSlot.options[0].textContent = translated('rescheduleNoSlots');
+                showRescheduleError(translated('rescheduleNoSlots'));
+            }
+            rescheduleSlot.disabled = rescheduleSlot.options.length === 1;
+        } catch (error) {
+            rescheduleSlot.replaceChildren(new Option(translated('rescheduleChooseSlot'), ''));
+            showRescheduleError(apiErrorMessage(error, true));
+        }
+    }
+    if (rescheduleDialog && rescheduleForm && rescheduleSlot) {
+        root.querySelectorAll('[data-open-reschedule]').forEach(function (button) {
             button.disabled = true;
+            button.addEventListener('click', function () { openReschedule(button.closest('[data-booking-card]')); });
+        });
+        root.querySelectorAll('[data-close-reschedule]').forEach(function (button) {
+            button.addEventListener('click', function () { rescheduleDialog.close(); });
+        });
+        rescheduleForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (rescheduleSubmitting || !activeRescheduleCard || !rescheduleSlot.value) return;
+            rescheduleSubmitting = true;
+            rescheduleSubmit.disabled = true;
+            rescheduleSubmit.textContent = translated('rescheduleSubmitLoading');
+            showRescheduleError('');
             try {
-                const response = await postJson('/api/notifications/' + encodeURIComponent(button.dataset.markRead) + '/read', 'POST');
-                if (!response.ok) throw new Error('Unable to update notification.');
-                const card = button.closest('.seeker-notification');
-                if (card) {
-                    card.classList.remove('is-unread');
-                    const dot = card.querySelector('.seeker-unread-dot');
-                    if (dot) dot.remove();
-                }
-                button.remove();
-                const unread = root.querySelector('[data-seeker-count="unread"]');
-                if (unread) unread.textContent = String(Math.max(0, Number(unread.textContent) - 1));
+                if (!csrfToken()) throw { kind: 'csrf' };
+                const payload = { newSlotId: Number(rescheduleSlot.value), reason: rescheduleReason.value.trim() || null };
+                const data = await apiJson('/api/bookings/' + encodeURIComponent(activeRescheduleCard.dataset.bookingId) + '/reschedule', {
+                    method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, (function () {
+                        const headers = {};
+                        const token = csrfToken();
+                        const csrfHeader = document.querySelector('meta[name="_csrf_header"]');
+                        if (token) headers[csrfHeader ? csrfHeader.content : 'X-CSRF-TOKEN'] = token;
+                        return headers;
+                    }())), body: JSON.stringify(payload)
+                });
+                updateRescheduleStatus(activeRescheduleCard, { id: data, bookingId: activeRescheduleCard.dataset.bookingId, status: 'PENDING', newSlotStart: rescheduleSlot.selectedOptions[0]?.textContent });
+                showRescheduleError(translated('rescheduleSuccess'));
+                rescheduleFeedback.classList.add('is-success');
+                const card = activeRescheduleCard;
+                card.querySelector('[data-reschedule-status]').textContent = translated('reschedulePending') + ' · ' + translated('rescheduleRequestedTime') + ': ' + rescheduleSlot.selectedOptions[0].textContent;
+                window.setTimeout(function () { window.location.reload(); }, 900);
             } catch (error) {
-                button.disabled = false;
-                const feedback = root.querySelector('.seeker-notification-feedback');
-                if (feedback) feedback.textContent = error.message;
+                showRescheduleError(apiErrorMessage(error, false));
+            } finally {
+                rescheduleSubmitting = false;
+                rescheduleSubmit.disabled = false;
+                rescheduleSubmit.textContent = translated('rescheduleSubmit');
             }
         });
-    });
+        rescheduleDialog.addEventListener('close', function () {
+            if (rescheduleFeedback) rescheduleFeedback.classList.remove('is-success');
+            rescheduleForm.reset();
+        });
+        loadRescheduleStates();
+    }
 
     root.querySelectorAll('[data-seeker-cancel]').forEach(function (form) {
         form.addEventListener('submit', function (event) {

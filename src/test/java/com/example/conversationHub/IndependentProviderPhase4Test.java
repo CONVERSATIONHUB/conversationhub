@@ -14,6 +14,7 @@ import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.BookingRepository;
+import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
 import com.example.conversationHub.service.AvailabilityService;
@@ -60,6 +61,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -72,8 +74,12 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -104,10 +110,76 @@ class IndependentProviderPhase4Test {
     @Autowired private IdentityService identityService;
     @Autowired private TestIdentityConfiguration.RecordingIdentityNotificationService notifications;
     @Autowired private ProviderRepository providerRepository;
+    @Autowired private AppUserRepository userRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private ServiceRepository serviceRepository;
     @Autowired private AvailabilitySlotRepository slotRepository;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private MockMvc mockMvc;
+
+    @Test
+    void providerPageShowsCredentialOnceAfterSuccessfulRegistration() throws Exception {
+        String providerPhone = phone();
+        var result = mockMvc.perform(post("/dashboard/admin/providers/independent/register")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())).with(csrf())
+                        .param("name", "Flash Credential Provider")
+                        .param("phone", providerPhone)
+                        .param("email", email())
+                        .param("languageCode", "EN")
+                        .param("category", "COUNSELLING_COMFORTING"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+        assertThat(result.getResponse().getRedirectedUrl())
+                .isEqualTo("/dashboard/admin/providers/independent/registration-success");
+        var session = (org.springframework.mock.web.MockHttpSession) result.getRequest().getSession(false);
+        String html = mockMvc.perform(get("/dashboard/admin/providers/independent/registration-success")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("Flash Credential Provider", providerPhone,
+                "Copy credentials", "Copy password", "SMS and email delivery are not integrated");
+        mockMvc.perform(get("/dashboard/admin/providers/independent/registration-success")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/dashboard/admin/providers/independent/new"));
+    }
+
+    @Test
+    void mainAdminProviderRegistrationReturnsOneTimeCredentialOnlyOnCreate() throws Exception {
+        String providerPhone = phone();
+        String payload = "{\"name\":\"One Time Provider\",\"phone\":\"" + providerPhone
+                + "\",\"email\":\"" + email() + "\",\"languageCode\":\"EN\","
+                + "\"category\":\"COUNSELLING_COMFORTING\"}";
+        mockMvc.perform(post("/api/admin/providers").with(csrf())
+                        .with(user(registerVerifiedSeeker()).roles(AccountType.SEEKER.name()))
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isForbidden());
+
+        String response = mockMvc.perform(post("/api/admin/providers").with(csrf())
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name()))
+                        .contentType("application/json").content(payload))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(response).contains("One Time Provider", providerPhone, "temporaryPassword");
+        String temporaryPassword = response.replaceAll(
+                "(?s).*\\\"temporaryPassword\\\":\\\"([^\\\"]+)\\\".*", "$1");
+        AppUser user = userRepository.findByPhone(providerPhone).orElseThrow();
+        assertThat(temporaryPassword).isNotBlank();
+        assertThat(notifications.temporaryPasswordIfRecorded(providerPhone)).isNull();
+        assertThat(user.getPasswordHash()).doesNotContain(temporaryPassword);
+        assertThat(user.isMustChangePassword()).isTrue();
+        assertThat(passwordEncoder.matches(temporaryPassword, user.getPasswordHash())).isTrue();
+
+        String laterResponse = mockMvc.perform(get("/api/admin/providers")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(laterResponse).doesNotContain(temporaryPassword, providerPhone, "One Time Provider");
+    }
 
     @Test
     void adminRegistrationCreatesImmediatelyActiveAccountAndOnlyAggregateReadAccess() {
@@ -120,8 +192,9 @@ class IndependentProviderPhase4Test {
                 .filter(p -> p.getUser().getPhone().equals(providerPhone))
                 .findFirst().orElseThrow();
 
-        String temporaryPassword = notifications.temporaryPassword(providerPhone);
+        String temporaryPassword = result.temporaryPassword();
         assertThat(temporaryPassword).hasSizeGreaterThan(24);
+        assertThat(result.toString()).doesNotContain(temporaryPassword).contains("[REDACTED]");
         assertThat(provider.getUser().getPasswordHash()).isNotEqualTo(temporaryPassword);
         assertThat(result.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
         assertThat(provider.getUser().isMustChangePassword()).isTrue();

@@ -1,6 +1,7 @@
 package com.example.conversationHub.security;
 
 import com.example.conversationHub.domain.AppUser;
+import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.repository.AppUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -53,6 +54,7 @@ public class AccountContextValidationFilter extends OncePerRequestFilter {
                 .collect(Collectors.toSet());
 
         if (user == null || !user.isActive() || expected == null
+                || user.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER
                 || actualRoles.size() != 1 || !actualRoles.contains(expected)) {
             SecurityContextHolder.clearContext();
             var session = request.getSession(false);

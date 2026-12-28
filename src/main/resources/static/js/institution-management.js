@@ -85,6 +85,80 @@
         }`;
     };
 
+    const staffCredentialDialog = document.getElementById('staffCredentialDialog');
+    const staffCredentialName = document.getElementById('staffCredentialName');
+    const staffCredentialLogin = document.getElementById('staffCredentialLogin');
+    const staffCredentialPassword = document.getElementById('staffCredentialPassword');
+    const staffCredentialFeedback = document.getElementById('staffCredentialFeedback');
+    let staffCredentialText = '';
+
+    const clearStaffCredentials = () => {
+        staffCredentialText = '';
+        if (staffCredentialName) staffCredentialName.textContent = '';
+        if (staffCredentialLogin) staffCredentialLogin.textContent = '';
+        if (staffCredentialPassword) staffCredentialPassword.textContent = '';
+        if (staffCredentialFeedback) staffCredentialFeedback.textContent = '';
+    };
+
+    const writeClipboard = async value => {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(value);
+            return;
+        }
+        const temporary = document.createElement('textarea');
+        temporary.value = value;
+        temporary.setAttribute('readonly', '');
+        temporary.style.position = 'fixed';
+        temporary.style.opacity = '0';
+        document.body.appendChild(temporary);
+        temporary.select();
+        const copied = document.execCommand('copy');
+        temporary.value = '';
+        temporary.remove();
+        if (!copied) throw new Error('clipboard');
+    };
+
+    const copyStaffCredentials = async value => {
+        if (!value || !staffCredentialFeedback) return;
+        try {
+            await writeClipboard(value);
+            staffCredentialFeedback.textContent = staffText('copySuccess');
+            staffCredentialFeedback.className = 'min-h-5 text-sm text-emerald-700';
+        } catch (_) {
+            staffCredentialFeedback.textContent = staffText('copyFailed');
+            staffCredentialFeedback.className = 'min-h-5 text-sm text-red-700';
+        }
+    };
+
+    const showStaffCredentials = registration => {
+        if (!registration?.temporaryPassword) {
+            showMessage(staffText('noNewCredential'), false);
+            return;
+        }
+        staffCredentialName.textContent = registration.name || '';
+        staffCredentialLogin.textContent = registration.loginIdentifier || '';
+        staffCredentialPassword.textContent = registration.temporaryPassword;
+        staffCredentialText = [
+            staffText('credentialName') + ': ' + (registration.name || ''),
+            staffText('credentialLogin') + ': ' + (registration.loginIdentifier || ''),
+            staffText('credentialPassword') + ': ' + registration.temporaryPassword
+        ].join('\n');
+        staffCredentialFeedback.textContent = '';
+        staffCredentialDialog.showModal();
+    };
+
+    staffCredentialDialog?.querySelector('[data-copy-staff-credentials]')?.addEventListener('click', () => {
+        copyStaffCredentials(staffCredentialText);
+    });
+    staffCredentialDialog?.querySelector('[data-copy-staff-password]')?.addEventListener('click', () => {
+        copyStaffCredentials(staffCredentialPassword?.textContent || '');
+    });
+    staffCredentialDialog?.querySelector('[data-close-staff-credentials]')?.addEventListener('click', () => {
+        staffCredentialDialog.close();
+    });
+    staffCredentialDialog?.addEventListener('close', clearStaffCredentials);
+    window.addEventListener('pagehide', clearStaffCredentials);
+
     const request = async (path, method = 'GET', body) => {
         const headers = { Accept: 'application/json' };
         if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -911,20 +985,33 @@
 
     document.getElementById('createStaffForm')?.addEventListener('submit', event => {
         event.preventDefault();
+        if (operationPending) return;
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
         const roleId = form.get('roleId');
-        withFeedback(async () => {
-            await request(`${apiRoot}/staff`, 'POST', {
+        operationPending = true;
+        root.setAttribute('aria-busy', 'true');
+        const controls = [...root.querySelectorAll('button, input, select, textarea')]
+            .map(control => ({ control, wasDisabled: control.disabled }));
+        controls.forEach(({ control }) => { control.disabled = true; });
+        showMessage(staffText('working'), false);
+        request(`${apiRoot}/staff`, 'POST', {
                 name: form.get('name'),
                 phone: form.get('phone'),
                 email: form.get('email') || null,
                 languageCode: form.get('languageCode'),
                 roleId: roleId ? Number(roleId) : null
-            });
+            }).then(async registration => {
             formElement.reset();
             await renderStaff();
-        }, 'Staff account created. Instructions were sent through the configured notification channel.');
+            showStaffCredentials(registration);
+        }).catch(error => {
+            showMessage(error.message || staffText('loadError'), true);
+        }).finally(() => {
+            controls.forEach(({ control, wasDisabled }) => { control.disabled = wasDisabled; });
+            operationPending = false;
+            root.removeAttribute('aria-busy');
+        });
     });
 
     document.getElementById('createRoleForm')?.addEventListener('submit', event => {

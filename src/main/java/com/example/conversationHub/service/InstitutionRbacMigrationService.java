@@ -19,8 +19,9 @@ import java.util.Objects;
  * One-time, idempotent migration for databases created before institution roles existed.
  *
  * <p>Every institution gets its bootstrap roles, the designated manager gets the protected
- * manager membership, and existing institution staff/provider accounts get a sensible default
- * membership. Custom roles assigned after this release are never overwritten.</p>
+ * manager membership, and existing institution staff accounts get a sensible default
+ * membership. Legacy institutional-provider accounts are left untouched and are not treated as
+ * staff. Custom roles assigned after this release are never overwritten.</p>
  */
 @Service
 public class InstitutionRbacMigrationService {
@@ -55,22 +56,16 @@ public class InstitutionRbacMigrationService {
             for (AppUser user : userRepository.findByInstitution_Id(institution.getId())) {
                 if (user.getAccountType() == AccountType.MAIN_ADMIN
                         || user.getAccountType() == AccountType.SEEKER
-                        || user.getAccountType() == AccountType.GUEST) {
+                        || user.getAccountType() == AccountType.GUEST
+                        || user.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER) {
                     continue;
                 }
                 if (manager != null && Objects.equals(manager.getId(), user.getId())) {
                     continue;
                 }
-                ensureMembership(institution, user, defaultSystemKey(user.getAccountType()), false);
+                ensureMembership(institution, user, InstitutionRole.SYSTEM_OFFICER, false);
             }
         }
-    }
-
-    private String defaultSystemKey(AccountType accountType) {
-        if (accountType == AccountType.INSTITUTIONAL_PROVIDER) {
-            return InstitutionRole.SYSTEM_PROVIDER;
-        }
-        return InstitutionRole.SYSTEM_OFFICER;
     }
 
     private void ensureMembership(Institution institution, AppUser user, String systemKey,

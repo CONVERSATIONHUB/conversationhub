@@ -83,7 +83,7 @@ public class RegistrationController {
                         request, authentication.getName());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(ApiResponse.ok("Institution registered and activated. Temporary sign-in details were sent directly to the manager.", registration));
+                .body(ApiResponse.ok(message("auth.institution_registration_manual_credentials"), registration));
     }
 
     private String message(String key) {

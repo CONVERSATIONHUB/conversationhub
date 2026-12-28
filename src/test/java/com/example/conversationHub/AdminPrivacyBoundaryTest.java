@@ -250,8 +250,9 @@ class AdminPrivacyBoundaryTest {
         String managerPhone = phone();
         InstitutionRegistrationResult registration = createPendingInstitution(managerPhone);
         Long institutionId = registration.institutionId();
-        String temporaryPassword = notifications.temporaryPasswordIfRecorded(managerPhone);
+        String temporaryPassword = registration.temporaryPassword();
         assertThat(temporaryPassword).isNotBlank();
+        assertThat(registration.toString()).doesNotContain(temporaryPassword).contains("[REDACTED]");
         var admin = user(ADMIN).roles(AccountType.MAIN_ADMIN.name());
 
         Institution institution = institutionRepository.findById(institutionId).orElseThrow();
@@ -293,7 +294,7 @@ class AdminPrivacyBoundaryTest {
     }
 
     @Test
-    void adminInstitutionRegistrationSendsCredentialToManagerWithoutReturningIt() throws Exception {
+    void adminInstitutionRegistrationShowsCredentialOnceAndKeepsItOutOfPersistentData() throws Exception {
         String managerPhone = phone();
         var result = mockMvc.perform(post("/dashboard/admin/institutions/register")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name()))
@@ -309,23 +310,37 @@ class AdminPrivacyBoundaryTest {
                         .param("managerName", "Manual Credential Manager")
                         .param("managerPhone", managerPhone)
                         .param("languageCode", LanguageCode.EN.name()))
-                .andExpect(status().isOk())
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard/admin/institutions/registration-success"))
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn();
 
-        assertThat(result.getModelAndView().getModel()).doesNotContainKeys("managerTemporaryPassword", "managerPhone");
-        assertThat(result.getResponse().getContentAsString())
-                .contains("sent directly to the manager").doesNotContain(managerPhone, "temporaryManagerPassword");
-        String temporaryPassword = notifications.temporaryPasswordIfRecorded(managerPhone);
+        assertThat(result.getModelAndView().getModel()).doesNotContainKeys("institutionRegistration");
+        var session = (org.springframework.mock.web.MockHttpSession) result.getRequest().getSession(false);
+        String successPage = mockMvc.perform(get("/dashboard/admin/institutions/registration-success")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())).session(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(successPage).contains("Manual Credential Institution", managerPhone,
+                "Copy credentials", "Copy password", "SMS and email delivery are not integrated");
+        String temporaryPassword = successPage.replaceAll(
+                "(?s).*id=\\\"registrationTemporaryPassword\\\"[^>]*value=\\\"([^\\\"]+)\\\".*", "$1");
         assertThat(temporaryPassword).isNotBlank();
+        assertThat(notifications.temporaryPasswordIfRecorded(managerPhone)).isNull();
         AppUser manager = userRepository.findByPhone(managerPhone).orElseThrow();
         assertThat(manager.isMustChangePassword()).isTrue();
         assertThat(passwordEncoder.matches(temporaryPassword, manager.getPasswordHash())).isTrue();
+        assertThat(manager.getPasswordHash()).doesNotContain(temporaryPassword);
         String subsequentPage = mockMvc.perform(get("/dashboard/admin/institutions")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(subsequentPage).doesNotContain(temporaryPassword);
+        mockMvc.perform(get("/dashboard/admin/institutions/registration-success")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard/admin/institutions/new"));
     }
 
     @Test
@@ -382,7 +397,7 @@ class AdminPrivacyBoundaryTest {
                 "name=\"institutionLocation\"", "name=\"institutionContactAddress\"",
                 "name=\"institutionContactPhone\"", "name=\"institutionContactEmail\"",
                 "name=\"languageCode\"", "Institutional services", "Counselling and comforting",
-                "Pastoral care", "No message is sent.");
+                "Pastoral care", "SMS and email delivery are not integrated");
     }
 
     @Test

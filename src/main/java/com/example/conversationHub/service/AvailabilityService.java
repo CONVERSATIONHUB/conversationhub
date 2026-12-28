@@ -173,15 +173,8 @@ public class AvailabilityService {
         }
 
         if (provider.getUser() != null && Objects.equals(provider.getUser().getId(), actor.getId())) {
-            if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                    && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-                throw new ForbiddenException("Provider account access is required");
-            }
-            if (actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER
-                    && (provider.getInstitution() == null
-                    || !accessService.hasProviderPermission(provider.getInstitution().getId(), provider,
-                    actor, com.example.conversationHub.domain.enums.InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED))) {
-                throw new ForbiddenException("Assigned schedule-management permission is required");
+            if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+                throw new ForbiddenException("Only independent providers can manage their own availability");
             }
             return provider;
         }

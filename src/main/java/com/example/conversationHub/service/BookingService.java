@@ -418,9 +418,6 @@ public class BookingService {
         requireProviderAccount(user);
         Provider provider = providerRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
-        if (user.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER && !canView(user, provider)) {
-            throw new ForbiddenException("Booking view permission is required for this institutional provider");
-        }
         return bookingRepository.findByProviderId(provider.getId()).stream()
                 .map(booking -> toView(booking, user))
                 .toList();
@@ -738,11 +735,6 @@ public class BookingService {
             return provider.getUser() != null
                     && Objects.equals(provider.getUser().getId(), actor.getId());
         }
-        if (actor.getAccountType() == AccountType.INSTITUTIONAL_PROVIDER
-                && (provider.getUser() == null
-                || !Objects.equals(provider.getUser().getId(), actor.getId()))) {
-            return false;
-        }
         Long institutionId = provider.getInstitution().getId();
         return accessService.hasProviderPermission(institutionId, provider, actor, permission);
     }
@@ -890,9 +882,8 @@ public class BookingService {
     }
 
     private void requireProviderAccount(AppUser user) {
-        if (user.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                && user.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-            throw new ForbiddenException("Provider account access is required");
+        if (user.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+            throw new ForbiddenException("Independent provider account access is required");
         }
     }
 

@@ -28,6 +28,9 @@ public class RoleBootstrap {
         return args -> {
             Set<String> roleNames = new LinkedHashSet<>();
             for (AccountType accountType : AccountType.values()) {
+                if (accountType == AccountType.INSTITUTIONAL_PROVIDER) {
+                    continue;
+                }
                 roleNames.add(accountType.name());
             }
             roleNames.add("GUEST");

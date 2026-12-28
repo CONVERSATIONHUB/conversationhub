@@ -30,6 +30,7 @@ import com.example.conversationHub.web.dto.InstitutionRoleRequest;
 import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
 import com.example.conversationHub.web.dto.RegisterSeekerRequest;
 import com.example.conversationHub.web.dto.SlotRequest;
+import com.example.conversationHub.web.dto.StaffRegistrationResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -37,12 +38,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +70,7 @@ class DashboardRoleVisibilityTest {
 
     private static final String ADMIN = "+255700000000";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
+    private final Map<String, String> generatedStaffPasswords = new ConcurrentHashMap<>();
 
     @Autowired private MockMvc mockMvc;
     @Autowired private InstitutionService institutionService;
@@ -124,6 +129,10 @@ class DashboardRoleVisibilityTest {
                         "Institution operations",
                         "institutionProfileForm",
                         "institutionStaffTitle",
+                        "staffCredentialDialog",
+                        "data-copy-staff-credentials",
+                        "data-copy-staff-password",
+                        "shown only once",
                         "institutionRolesTitle",
                         "createProviderForm",
                         "providerList",
@@ -206,9 +215,10 @@ class DashboardRoleVisibilityTest {
 
     private String createVerifiedStaff(Long institutionId, String managerPhone, Long roleId, String name) {
         String staffPhone = phone();
-        Long id = staffService.createStaff(institutionId, managerPhone,
+        var registration = staffService.createStaffWithTemporaryCredential(institutionId, managerPhone,
                 new CreateStaffRequest(name, staffPhone, null, LanguageCode.EN, roleId));
-        staffService.verify(institutionId, id, managerPhone);
+        generatedStaffPasswords.put(staffPhone, registration.temporaryPassword());
+        staffService.verify(institutionId, registration.staffUserId(), managerPhone);
         return staffPhone;
     }
 
@@ -284,15 +294,18 @@ class DashboardRoleVisibilityTest {
         String managerPhone = phone();
         Long institutionId = registerAndApprove(managerPhone);
         String staffPhone = phone();
-        Long staffId = staffService.createStaff(institutionId, managerPhone,
+        StaffRegistrationResult registration = staffService.createStaffWithTemporaryCredential(institutionId, managerPhone,
                 new CreateStaffRequest("New Staff", staffPhone, null, LanguageCode.EN, null));
+        Long staffId = registration.staffUserId();
         staffService.verify(institutionId, staffId, managerPhone);
 
         var staff = userRepository.findByPhone(staffPhone).orElseThrow();
-        String temporaryPassword = notifications.temporaryPassword(staffPhone);
+        String temporaryPassword = registration.temporaryPassword();
         assertThat(staff.isMustChangePassword()).isTrue();
         assertThat(staff.getPasswordHash()).isNotEqualTo(temporaryPassword);
         assertThat(passwordEncoder.matches(temporaryPassword, staff.getPasswordHash())).isTrue();
+        assertThat(registration.toString()).doesNotContain(temporaryPassword).contains("[REDACTED]");
+        assertThat(notifications.temporaryPasswordIfRecorded(staffPhone)).isNull();
 
         mockMvc.perform(get("/dashboard")
                         .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
@@ -312,6 +325,61 @@ class DashboardRoleVisibilityTest {
         mockMvc.perform(get("/dashboard")
                         .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void staffRegistrationReturnsOneNoStoreCredentialOnlyToAuthorizedInstitutionManager() throws Exception {
+        String managerPhone = phone();
+        Long institutionId = registerAndApprove(managerPhone);
+        String staffPhone = phone();
+        String requestBody = "{\"name\":\"One Time Staff\",\"phone\":\"" + staffPhone
+                + "\",\"email\":null,\"languageCode\":\"EN\",\"roleId\":null}";
+
+        var created = mockMvc.perform(post("/api/institutions/{id}/staff", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn().getResponse().getContentAsString();
+        String temporaryPassword = created.replaceAll(
+                "(?s).*\\\"temporaryPassword\\\":\\\"([^\\\"]+)\\\".*", "$1");
+        assertThat(temporaryPassword).isNotBlank().doesNotContain("temporaryPassword");
+        var staff = userRepository.findByPhone(staffPhone).orElseThrow();
+        assertThat(passwordEncoder.matches(temporaryPassword, staff.getPasswordHash())).isTrue();
+        assertThat(staff.getPasswordHash()).doesNotContain(temporaryPassword);
+        assertThat(staff.isMustChangePassword()).isTrue();
+        assertThat(staff.isVerified()).isFalse();
+        assertThat(notifications.temporaryPasswordIfRecorded(staffPhone)).isNull();
+
+        mockMvc.perform(post("/api/institutions/{id}/staff", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name()))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(requestBody))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(get("/api/institutions/{id}/staff/{staffId}/credentials", institutionId, staff.getId())
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isNotFound());
+        String staffListing = mockMvc.perform(get("/api/institutions/{id}/staff", institutionId)
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(staffListing).doesNotContain(temporaryPassword, "temporaryPassword");
+
+        String otherManagerPhone = phone();
+        registerAndApprove(otherManagerPhone);
+        String unauthorizedStaffPhone = phone();
+        String unauthorizedBody = "{\"name\":\"Unauthorized Staff\",\"phone\":\"" + unauthorizedStaffPhone
+                + "\",\"email\":null,\"languageCode\":\"EN\",\"roleId\":null}";
+        mockMvc.perform(post("/api/institutions/{id}/staff", institutionId)
+                        .with(user(otherManagerPhone).roles(AccountType.CENTER_MANAGER.name()))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(unauthorizedBody))
+                .andExpect(status().isForbidden());
+        assertThat(userRepository.findByPhone(unauthorizedStaffPhone)).isEmpty();
+        mockMvc.perform(post("/api/institutions/{id}/staff", institutionId)
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name()))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(unauthorizedBody))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -424,9 +492,11 @@ class DashboardRoleVisibilityTest {
                         Set.of(InstitutionPermission.BOOKING_VIEW,
                                 InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED)));
         String viewerPhone = phone();
-        Long viewerId = staffService.createStaff(institutionId, managerPhone,
+        var viewerRegistration = staffService.createStaffWithTemporaryCredential(institutionId, managerPhone,
                 new CreateStaffRequest("Viewer", viewerPhone, null,
                         LanguageCode.EN, viewerRoleId));
+        Long viewerId = viewerRegistration.staffUserId();
+        generatedStaffPasswords.put(viewerPhone, viewerRegistration.temporaryPassword());
         staffService.verify(institutionId, viewerId, managerPhone);
         staffService.setAssignedProviders(institutionId, viewerId, List.of(providerOne), managerPhone);
 
@@ -460,9 +530,11 @@ class DashboardRoleVisibilityTest {
         Long bookingTwo = createBooking(providerTwo, managerPhone);
 
         String officerPhone = phone();
-        Long officerId = staffService.createStaff(institutionId, managerPhone,
+        var officerRegistration = staffService.createStaffWithTemporaryCredential(institutionId, managerPhone,
                 new CreateStaffRequest("Receptionist", officerPhone, null,
                         LanguageCode.EN, null));
+        Long officerId = officerRegistration.staffUserId();
+        generatedStaffPasswords.put(officerPhone, officerRegistration.temporaryPassword());
         staffService.verify(institutionId, officerId, managerPhone);
         staffService.setAssignedProviders(institutionId, officerId, List.of(providerOne), managerPhone);
 
@@ -546,8 +618,7 @@ class DashboardRoleVisibilityTest {
     private String dashboard(String phone) throws Exception {
         var accountUser = userRepository.findByPhone(phone).orElseThrow();
         if (accountUser.isMustChangePassword()) {
-            accountService.completeRequiredPasswordChange(
-                    phone, notifications.temporaryPassword(phone));
+            accountService.completeRequiredPasswordChange(phone, generatedStaffPasswords.remove(phone));
         }
         AccountType accountType = accountUser.getAccountType();
         String html = mockMvc.perform(get("/dashboard").with(user(phone).roles(accountType.name())))

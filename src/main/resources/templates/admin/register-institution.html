@@ -80,7 +80,7 @@
         </label>
       </fieldset>
 
-      <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70">No message is sent. A secure temporary password will be shown to you after registration so you can give it directly to the manager.</p>
+      <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70" th:text="#{admin.registration.manualDelivery}">SMS and email delivery are not integrated. Share the temporary credentials manually and securely.</p>
       <div class="flex flex-wrap gap-3">
         <button id="registerInstitutionButton" class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Register institution</button>
         <a th:href="@{/dashboard/admin/institutions}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>

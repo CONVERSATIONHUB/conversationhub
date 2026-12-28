@@ -9,6 +9,8 @@ import com.example.conversationHub.web.dto.InstitutionStatusRequest;
 import com.example.conversationHub.web.dto.ProviderLifecycleRequest;
 import com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest;
 import com.example.conversationHub.web.dto.ProviderRegistrationResult;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
@@ -29,13 +31,16 @@ public class AdminController {
     private final InstitutionService institutionService;
     private final ProviderManagementService providerManagementService;
     private final AdminQueryService adminQueryService;
+    private final MessageSource messageSource;
 
     public AdminController(InstitutionService institutionService,
                            ProviderManagementService providerManagementService,
-                           AdminQueryService adminQueryService) {
+                           AdminQueryService adminQueryService,
+                           MessageSource messageSource) {
         this.institutionService = institutionService;
         this.providerManagementService = providerManagementService;
         this.adminQueryService = adminQueryService;
+        this.messageSource = messageSource;
     }
 
     @GetMapping("/institutions")
@@ -76,7 +81,8 @@ public class AdminController {
         ProviderRegistrationResult result = providerManagementService.registerIndependentProviderByAdmin(
                 request, authentication.getName());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.ok("Independent provider registration created", result));
+                .body(ApiResponse.ok(messageSource.getMessage(
+                        "admin.registration.provider.apiSuccess", null, LocaleContextHolder.getLocale()), result));
     }
 
     @PutMapping("/providers/{id}/lifecycle")

@@ -11,6 +11,7 @@ import com.example.conversationHub.web.dto.AssignProvidersRequest;
 import com.example.conversationHub.web.dto.AssignRoleRequest;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.CreateStaffRequest;
+import com.example.conversationHub.web.dto.StaffRegistrationResult;
 import com.example.conversationHub.web.dto.InstitutionRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleRequest;
 import com.example.conversationHub.web.dto.InstitutionRoleActivationRequest;
@@ -20,6 +21,7 @@ import com.example.conversationHub.web.dto.TransferPrimaryManagerRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -74,9 +76,11 @@ public class InstitutionController {
     public ResponseEntity<ApiResponse> createStaff(@PathVariable Long institutionId,
                                                    Authentication authentication,
                                                    @Valid @RequestBody CreateStaffRequest request) {
-        Long id = staffService.createStaff(institutionId, authentication.getName(), request);
+        StaffRegistrationResult registration = staffService.createStaffWithTemporaryCredential(
+                institutionId, authentication.getName(), request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Staff account created", id));
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok("Staff account created", registration));
     }
 
     @GetMapping("/{institutionId}/staff")

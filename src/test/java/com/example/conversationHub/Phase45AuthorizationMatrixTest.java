@@ -44,6 +44,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -74,6 +75,7 @@ class Phase45AuthorizationMatrixTest {
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private AppUserRepository userRepository;
     @Autowired private InstitutionRepository institutionRepository;
     @Autowired private InstitutionMembershipRepository membershipRepository;
@@ -505,8 +507,13 @@ class Phase45AuthorizationMatrixTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(adminRegistrationResponse).doesNotContain("temporaryPassword", "managerPhone");
-        String managerTemporaryPassword = notifications.temporaryPassword(managerPhone);
+        assertThat(adminRegistrationResponse)
+                .contains("temporaryPassword", "loginIdentifier", managerPhone);
+        String managerTemporaryPassword = adminRegistrationResponse.replaceAll(
+                "(?s).*\\\"temporaryPassword\\\":\\\"([^\\\"]+)\\\".*", "$1");
+        assertThat(managerTemporaryPassword).isNotBlank();
+        AppUser registeredManager = userRepository.findByPhone(managerPhone).orElseThrow();
+        assertThat(passwordEncoder.matches(managerTemporaryPassword, registeredManager.getPasswordHash())).isTrue();
         String laterAdminInstitutionResponse = mockMvc.perform(get("/api/admin/institutions")
                         .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
                 .andExpect(status().isOk())
@@ -632,14 +639,14 @@ class Phase45AuthorizationMatrixTest {
     private StaffFixture createStaff(Long institutionId, String managerPhone, String name,
                                      Long roleId, List<Long> assignedProviders) {
         String staffPhone = phone();
-        Long staffUserId = staffService.createStaff(institutionId, managerPhone,
+        var registration = staffService.createStaffWithTemporaryCredential(institutionId, managerPhone,
                 new CreateStaffRequest(name, staffPhone, null, LanguageCode.EN, roleId));
+        Long staffUserId = registration.staffUserId();
         staffService.verify(institutionId, staffUserId, managerPhone);
         if (assignedProviders != null) {
             staffService.setAssignedProviders(institutionId, staffUserId, assignedProviders, managerPhone);
         }
-        accountService.completeRequiredPasswordChange(staffPhone,
-                notifications.temporaryPassword(staffPhone));
+        accountService.completeRequiredPasswordChange(staffPhone, registration.temporaryPassword());
         return new StaffFixture(staffUserId, staffPhone);
     }
 

@@ -30,7 +30,7 @@
             <option value="PASTORAL">Pastoral care</option>
           </select>
         </label>
-        <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70 sm:col-span-2">A secure temporary password will be shown once after successful registration. No password message is sent. The provider must set a permanent password on first login.</p>
+        <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70 sm:col-span-2" th:text="#{admin.registration.manualDelivery}">SMS and email delivery are not integrated. Share the temporary credentials manually and securely.</p>
         <div class="mt-2 flex flex-wrap gap-3 sm:col-span-2">
           <button class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Create provider account</button>
           <a th:href="@{/dashboard/admin/providers}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>

@@ -333,7 +333,7 @@ class SrsBackendWorkflowTest {
         assertThat(pending.getRegisteredBy().getPhone()).isEqualTo(ADMIN);
         assertThat(pending.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
         assertThat(pending.isActive()).isTrue();
-        assertThat(notifications.temporaryPassword(providerPhone)).isNotBlank();
+        assertThat(registration.temporaryPassword()).isNotBlank();
         assertThat(registration.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
         assertThat(pending.getUser().isMustChangePassword()).isFalse();
         assertThat(pending.getVerificationStatus()).isEqualTo(com.example.conversationHub.domain.enums.VerificationStatus.VERIFIED);

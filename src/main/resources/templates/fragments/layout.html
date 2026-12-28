@@ -104,7 +104,7 @@
                     </button>
                     <div id="profileMenuPanel" class="profile-menu-panel" hidden>
                         <a sec:authorize="hasRole('SEEKER')" class="profile-menu-link" th:href="@{/dashboard#my-profile}" data-nav-route="/dashboard" data-nav-hash="my-profile" th:text="#{seeker.nav.profile}">My profile</a>
-                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account and ui.accountType != 'INSTITUTIONAL_PROVIDER'}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
+                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
                         <a th:if="${ui != null and ui.seeker}" class="profile-menu-link" th:href="@{/dashboard#account-settings}" data-nav-route="/dashboard" data-nav-hash="account-settings" th:text="#{seeker.nav.settings}">Account settings</a>
                         <a th:if="${ui != null and ui.mainAdmin}" class="profile-menu-link" th:href="@{/account/change-password}">Change password</a>
                         <form th:action="@{/logout}" method="post" class="profile-menu-logout">
@@ -244,7 +244,7 @@
             </th:block>
 
             <!-- Institution staff: permission-gated institution operations -->
-            <th:block th:if="${ui != null and ui.institutionStaff and ui.accountType != 'INSTITUTIONAL_PROVIDER'}"
+            <th:block th:if="${ui != null and ui.institutionStaff}"
                       th:with="institutionOnOps=${#strings.startsWith(currentPath, '/dashboard/institution')},
                                canSeePrimaryManager=${isPrimaryManager == true and institutionManagers != null and !#lists.isEmpty(institutionManagers)},
                                navInstOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/institution', 'route': '/dashboard/institution', 'icon': 'overview', 'show': true}} },

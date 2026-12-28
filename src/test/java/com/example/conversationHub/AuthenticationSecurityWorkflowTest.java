@@ -1,15 +1,19 @@
 package com.example.conversationHub;
 
 import com.example.conversationHub.domain.AppUser;
+import com.example.conversationHub.domain.AppRole;
 import com.example.conversationHub.domain.PasswordResetToken;
 import com.example.conversationHub.domain.VerificationChallenge;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.repository.AppUserRepository;
+import com.example.conversationHub.repository.AppRoleRepository;
 import com.example.conversationHub.repository.PasswordResetTokenRepository;
 import com.example.conversationHub.repository.VerificationChallengeRepository;
 import com.example.conversationHub.security.UserDetailsServiceImpl;
 import com.example.conversationHub.service.IdentityService;
+import com.example.conversationHub.service.AuthenticationRateLimiter;
+import com.example.conversationHub.service.AccountService;
 import com.example.conversationHub.service.SeekerRegistrationService;
 import com.example.conversationHub.service.UserAdminService;
 import com.example.conversationHub.web.dto.AuthRegistrationResponse;
@@ -22,15 +26,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,8 +57,12 @@ class AuthenticationSecurityWorkflowTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private IdentityService identityService;
+    @Autowired private AuthenticationRateLimiter authenticationRateLimiter;
     @Autowired private SeekerRegistrationService registrationService;
     @Autowired private AppUserRepository userRepository;
+    @Autowired private AppRoleRepository roleRepository;
+    @Autowired private AccountService accountService;
+    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private VerificationChallengeRepository challengeRepository;
     @Autowired private PasswordResetTokenRepository resetTokenRepository;
     @Autowired private UserAdminService userAdminService;
@@ -267,13 +274,47 @@ class AuthenticationSecurityWorkflowTest {
     }
 
     @Test
+    void institutionalProviderAccountsCannotBeCreatedOrAuthenticate() throws Exception {
+        assertThatThrownBy(() -> accountService.createUser("Legacy Provider", phone(), email(),
+                "StrongPass123!", AccountType.INSTITUTIONAL_PROVIDER, "INSTITUTIONAL_PROVIDER",
+                LanguageCode.EN, null, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("institution-managed records");
+
+        AppRole legacyRole = roleRepository.findByName("INSTITUTIONAL_PROVIDER").orElseGet(() -> {
+            AppRole role = new AppRole();
+            role.setName("INSTITUTIONAL_PROVIDER");
+            role.setDescription("Historical role retained for legacy references");
+            return roleRepository.save(role);
+        });
+        String legacyPhone = phone();
+        AppUser legacy = new AppUser();
+        legacy.setName("Legacy Provider");
+        legacy.setPhone(legacyPhone);
+        legacy.setEmail(email());
+        legacy.setPasswordHash(passwordEncoder.encode("StrongPass123!"));
+        legacy.setVerified(true);
+        legacy.setActive(true);
+        legacy.setConsentGiven(true);
+        legacy.setAccountType(AccountType.INSTITUTIONAL_PROVIDER);
+        legacy.setRole(legacyRole);
+        userRepository.save(legacy);
+
+        assertThat(userDetailsService.loadUserByUsername(legacyPhone).isEnabled()).isFalse();
+        mockMvc.perform(get("/dashboard")
+                        .with(SecurityMockMvcRequestPostProcessors.user(legacyPhone)
+                                .roles("INSTITUTIONAL_PROVIDER")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void fixedWindowRateLimitRejectsExcessRequests() {
-        Clock clock = Clock.fixed(LocalDateTime.of(2026, 12, 24, 0, 0)
-                .toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-        com.example.conversationHub.service.AuthenticationRateLimiter limiter =
-                new com.example.conversationHub.service.AuthenticationRateLimiter(1, 60, clock);
-        limiter.consume("password-reset", "member@example.test");
-        assertThatThrownBy(() -> limiter.consume("password-reset", "member@example.test"))
+        String subject = "member-" + SEQUENCE.incrementAndGet() + "@example.test";
+        String source = "workflow-test-" + SEQUENCE.incrementAndGet();
+        authenticationRateLimiter.consume("password-reset", subject, source);
+        authenticationRateLimiter.consume("password-reset", subject, source);
+        authenticationRateLimiter.consume("password-reset", subject, source);
+        assertThatThrownBy(() -> authenticationRateLimiter.consume("password-reset", subject, source))
                 .isInstanceOf(com.example.conversationHub.service.RateLimitExceededException.class);
     }
 

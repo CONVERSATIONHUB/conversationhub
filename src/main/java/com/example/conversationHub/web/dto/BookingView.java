@@ -38,7 +38,8 @@ public record BookingView(
         LocalDateTime cancelledAt,
         LocalDateTime expiredAt,
         LocalDateTime withdrawnAt,
-        boolean bookingForOther
+        boolean bookingForOther,
+        Long providerId
 ) {
 
     /** Kept for callers built against the original view shape. */
@@ -50,7 +51,7 @@ public record BookingView(
         this(id, status, providerName, serviceType, startTime, endTime, attendeeName, relationship,
                 submittedAt, expiresAt, decidedAt, decisionReason, cancellationRule,
                 responseDeadlineHours, null, null, null, null, null, false, null, null, null,
-                null, null, null, null, false);
+                null, null, null, null, false, null);
     }
 
     public static BookingView from(Booking booking) {
@@ -95,7 +96,8 @@ public record BookingView(
                 booking.getCancelledAt(),
                 booking.getExpiredAt(),
                 booking.getWithdrawnAt(),
-                booking.isBookingForOther()
+                booking.isBookingForOther(),
+                provider == null ? null : provider.getId()
         );
     }
 }

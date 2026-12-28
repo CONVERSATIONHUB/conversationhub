@@ -154,9 +154,8 @@ public class ProviderOfferingService {
     }
 
     private Provider requireOwnProvider(AppUser actor) {
-        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-            throw new ForbiddenException("Only provider accounts can manage service offerings");
+        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+            throw new ForbiddenException("Only independent providers can manage their own service offerings");
         }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));

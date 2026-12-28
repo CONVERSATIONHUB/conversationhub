@@ -10,7 +10,6 @@ import com.example.conversationHub.domain.VerificationRecord;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.VerificationDecision;
-import com.example.conversationHub.domain.enums.VerificationChannel;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.InstitutionStaffProviderRepository;
@@ -18,6 +17,7 @@ import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.VerificationRecordRepository;
 import com.example.conversationHub.web.dto.CreateStaffRequest;
 import com.example.conversationHub.web.dto.StaffView;
+import com.example.conversationHub.web.dto.StaffRegistrationResult;
 import com.example.conversationHub.web.exception.ForbiddenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +51,6 @@ public class StaffService {
     private final InstitutionAccessService accessService;
     private final InstitutionRoleService roleService;
     private final AuditService auditService;
-    private final IdentityNotificationService identityNotificationService;
 
     public StaffService(AppUserRepository userRepository,
                         InstitutionMembershipRepository membershipRepository,
@@ -61,8 +60,7 @@ public class StaffService {
                         AccountService accountService,
                         InstitutionAccessService accessService,
                         InstitutionRoleService roleService,
-                        AuditService auditService,
-                        IdentityNotificationService identityNotificationService) {
+                        AuditService auditService) {
         this.userRepository = userRepository;
         this.membershipRepository = membershipRepository;
         this.staffProviderRepository = staffProviderRepository;
@@ -72,10 +70,15 @@ public class StaffService {
         this.accessService = accessService;
         this.roleService = roleService;
         this.auditService = auditService;
-        this.identityNotificationService = identityNotificationService;
     }
 
     public Long createStaff(Long institutionId, String username, CreateStaffRequest request) {
+        return createStaffWithTemporaryCredential(institutionId, username, request).staffUserId();
+    }
+
+    /** Creates or reactivates one institution membership and returns a credential only for a new account. */
+    public StaffRegistrationResult createStaffWithTemporaryCredential(
+            Long institutionId, String username, CreateStaffRequest request) {
         AppUser actor = accessService.requireUser(username);
         accessService.require(institutionId, username, InstitutionPermission.STAFF_MANAGE);
         Institution institution = accessService.requireInstitution(institutionId);
@@ -101,11 +104,9 @@ public class StaffService {
                 throw new IllegalStateException("A staff account can belong to only one institution");
             }
         }
+        String temporaryPassword = null;
         if (staff == null) {
-            if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
-                throw new NotificationDeliveryUnavailableException();
-            }
-            String temporaryPassword = generateTemporaryPassword();
+            temporaryPassword = generateTemporaryPassword();
             staff = accountService.createUser(
                     request.name(),
                     request.phone(),
@@ -119,7 +120,6 @@ public class StaffService {
             );
             staff.setMustChangePassword(true);
             userRepository.save(staff);
-            identityNotificationService.sendTemporaryPassword(staff.getPhone(), temporaryPassword);
         } else {
             if (staff.getAccountType() == AccountType.MAIN_ADMIN) {
                 throw new IllegalArgumentException("A main administrator cannot be institution staff");
@@ -146,7 +146,9 @@ public class StaffService {
                 Map.of("userId", staff.getId(), "roleId", role.getId()));
         auditService.recordInstitution(actor, institution, "ROLE_ASSIGNED",
                 "APP_USER", staff.getId(), Map.of("roleId", role.getId()));
-        return staff.getId();
+        String loginIdentifier = staff.getPhone() == null || staff.getPhone().isBlank()
+                ? staff.getEmail() : staff.getPhone();
+        return new StaffRegistrationResult(staff.getId(), staff.getName(), loginIdentifier, temporaryPassword);
     }
 
     @Transactional(readOnly = true)

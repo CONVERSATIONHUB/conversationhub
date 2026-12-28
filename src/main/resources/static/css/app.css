@@ -2279,6 +2279,28 @@ textarea {
 .seeker-appointment-actions { display: flex; align-items: start; flex-direction: column; gap: 8px; }
 .seeker-cancel-action,.seeker-unavailable-action { padding: 8px 11px; border: 1px solid var(--danger-border); border-radius: 10px; color: var(--danger-text); font-size: .76rem; font-weight: 700; white-space: nowrap; }
 .seeker-unavailable-action { border-color: var(--line); color: var(--ink-soft); cursor: not-allowed; }
+  .seeker-reschedule-action { padding: 8px 11px; border: 1px solid rgb(var(--brand-rgb) / .24); border-radius: 10px; color: var(--brand); font-size: .76rem; font-weight: 700; }
+  .seeker-reschedule-status { max-width: 240px; color: var(--ink-soft); font-size: .76rem; line-height: 1.45; }
+  .seeker-reschedule-dialog { width: min(560px, calc(100vw - 28px)); max-height: min(88vh, 760px); padding: 0; border: 1px solid var(--line); border-radius: 1.35rem; background: var(--surface, #fff); color: var(--ink); box-shadow: 0 24px 80px rgb(20 30 45 / .24); }
+  .seeker-reschedule-dialog::backdrop { background: rgb(15 23 42 / .54); backdrop-filter: blur(3px); }
+  .seeker-reschedule-form { display: grid; gap: 16px; padding: clamp(20px, 5vw, 30px); }
+  .seeker-reschedule-form .seeker-section-heading { margin: 0; }
+  .seeker-dialog-close { display: inline-flex; width: 38px; height: 38px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%; color: var(--ink-soft); font-size: 1.5rem; }
+  .seeker-reschedule-current,.seeker-reschedule-note { margin: 0; border-radius: .9rem; padding: 13px 15px; background: rgb(var(--brand-rgb) / .06); color: var(--ink-soft); font-size: .87rem; line-height: 1.5; }
+  .seeker-reschedule-current { display: grid; gap: 4px; }
+  .seeker-reschedule-current strong { color: var(--ink); }
+  .seeker-reschedule-label { display: grid; gap: 7px; color: var(--ink); font-size: .82rem; font-weight: 700; }
+  .seeker-reschedule-label textarea { resize: vertical; }
+  .seeker-reschedule-feedback { min-height: 1.25rem; margin: 0; color: var(--danger-text); font-size: .83rem; }
+  .seeker-reschedule-feedback.is-success { color: #087443; }
+  .seeker-reschedule-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .admin-credential-details { display: grid; gap: 12px; }
+  .admin-credential-details > div { display: grid; gap: 5px; padding: 13px 15px; border: 1px solid var(--line); border-radius: .9rem; background: rgb(var(--ink-rgb) / .025); }
+  .admin-credential-details dt { color: var(--ink-soft); font-size: .75rem; font-weight: 700; }
+  .admin-credential-details dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+  .admin-credential-password input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .94rem; }
+  .admin-credential-feedback { color: var(--danger-text); }
+  .admin-credential-feedback.is-success { color: #087443; }
 .seeker-notification { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: start; gap: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 1rem; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .seeker-notification.is-unread { border-color: rgb(var(--brand-rgb) / .25); background: rgb(var(--brand-rgb) / .055); }
 .seeker-unread-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--brand); }
@@ -2298,7 +2320,7 @@ textarea {
 .seeker-account-page [hidden] { display: none !important; }
 @media (max-width: 1100px) { .seeker-stat-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (max-width: 800px) { .seeker-account-layout { grid-template-columns: 1fr; } .seeker-account-nav { position: static; grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 560px) { .seeker-welcome { align-items: stretch; flex-direction: column; } .seeker-welcome > .btn-primary { justify-content: center; text-align: center; } .seeker-account-nav { grid-template-columns: 1fr; } .seeker-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .seeker-appointment-tools,.seeker-appointment-card { grid-template-columns: 1fr; } .seeker-appointment-title { align-items: start; flex-direction: column; } .seeker-appointment-actions { align-items: stretch; flex-direction: row; flex-wrap: wrap; } .seeker-settings-grid,.seeker-profile-grid,.seeker-detail-grid { grid-template-columns: 1fr; } .seeker-detail-wide { grid-column: auto; } .seeker-notification { grid-template-columns: 8px minmax(0,1fr); } .seeker-mark-read { grid-column: 2; justify-self: start; padding: 2px 0; } }
+@media (max-width: 560px) { .seeker-welcome { align-items: stretch; flex-direction: column; } .seeker-welcome > .btn-primary { justify-content: center; text-align: center; } .seeker-account-nav { grid-template-columns: 1fr; } .seeker-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .seeker-appointment-tools,.seeker-appointment-card { grid-template-columns: 1fr; } .seeker-appointment-title { align-items: start; flex-direction: column; } .seeker-appointment-actions { align-items: stretch; flex-direction: row; flex-wrap: wrap; } .seeker-reschedule-actions { flex-direction: column-reverse; } .seeker-reschedule-actions > button { width: 100%; justify-content: center; } .seeker-settings-grid,.seeker-profile-grid,.seeker-detail-grid { grid-template-columns: 1fr; } .seeker-detail-wide { grid-column: auto; } .seeker-notification { grid-template-columns: 8px minmax(0,1fr); } .seeker-mark-read { grid-column: 2; justify-self: start; padding: 2px 0; } }
 
 /* Authenticated account actions live in the top-right profile menu. */
 .profile-menu { position: relative; display: inline-flex; flex: 0 0 auto; }

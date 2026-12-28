@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,14 +18,25 @@ import java.util.Optional;
 public class UserDetailsServiceImpl implements UserDetailsService {
 
     private final AppUserRepository userRepository;
+    private final com.example.conversationHub.service.AuthenticationRateLimiter rateLimiter;
+    private final RequestSourceResolver sourceResolver;
 
-    public UserDetailsServiceImpl(AppUserRepository userRepository) {
+    public UserDetailsServiceImpl(AppUserRepository userRepository,
+                                  com.example.conversationHub.service.AuthenticationRateLimiter rateLimiter,
+                                  RequestSourceResolver sourceResolver) {
         this.userRepository = userRepository;
+        this.rateLimiter = rateLimiter;
+        this.sourceResolver = sourceResolver;
     }
 
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+        String source = sourceResolver.currentSource();
+        long retry = rateLimiter.loginRetryAfter(username, source);
+        if (retry > 0) throw new LockedException("Login rate limit reached; retry after " + retry + " seconds");
+        retry = rateLimiter.recordLoginAttempt(username, source);
+        if (retry > 0) throw new LockedException("Login rate limit reached; retry after " + retry + " seconds");
         Optional<AppUser> found = userRepository.findByPhone(username);
         if (found.isEmpty()) {
             found = userRepository.findByEmail(username);

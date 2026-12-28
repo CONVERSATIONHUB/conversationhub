@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -15,9 +14,12 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.security.AccountContextValidationFilter;
 import com.example.conversationHub.security.MustChangePasswordFilter;
+import com.example.conversationHub.security.RequestSourceResolver;
+import com.example.conversationHub.service.AuthenticationRateLimiter;
 
 @Configuration
 @EnableWebSecurity
@@ -25,11 +27,17 @@ public class SecurityConfig {
 
     private final LocaleAwareAuthenticationSuccessHandler authenticationSuccessHandler;
     private final AppUserRepository userRepository;
+    private final AuthenticationRateLimiter rateLimiter;
+    private final RequestSourceResolver sourceResolver;
 
     public SecurityConfig(LocaleAwareAuthenticationSuccessHandler authenticationSuccessHandler,
-                          AppUserRepository userRepository) {
+                          AppUserRepository userRepository,
+                          AuthenticationRateLimiter rateLimiter,
+                          RequestSourceResolver sourceResolver) {
         this.authenticationSuccessHandler = authenticationSuccessHandler;
         this.userRepository = userRepository;
+        this.rateLimiter = rateLimiter;
+        this.sourceResolver = sourceResolver;
     }
 
     @Bean
@@ -46,6 +54,25 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry)
             throws Exception {
+        AuthenticationEntryPoint basicFailureEntryPoint = (request, response, exception) -> {
+            String username = null;
+            String authorization = request.getHeader("Authorization");
+            if (authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6)) {
+                try {
+                    String decoded = new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    int colon = decoded.indexOf(':');
+                    if (colon >= 0) username = decoded.substring(0, colon);
+                } catch (IllegalArgumentException ignored) { username = "invalid-basic-credential"; }
+            }
+            long retry = rateLimiter.loginRetryAfter(username, sourceResolver.currentSource());
+            if (retry > 0) {
+                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+                response.setHeader("Retry-After", Long.toString(retry));
+            } else {
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            }
+        };
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/services", "/providers", "/register", "/register/**",
@@ -61,7 +88,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("MAIN_ADMIN")
                         .requestMatchers("/dashboard/admin", "/dashboard/admin/**").hasRole("MAIN_ADMIN")
                         .requestMatchers("/api/providers/me/**")
-                        .hasAnyRole("INDEPENDENT_PROVIDER", "INSTITUTIONAL_PROVIDER")
+                        .hasRole("INDEPENDENT_PROVIDER")
                         // Institution access is permission-based. The services enforce the role,
                         // membership and provider scope; URL rules only require authentication.
                         .requestMatchers("/api/institutions/**").authenticated()
@@ -80,12 +107,22 @@ public class SecurityConfig {
                 .formLogin(form -> form
                         .loginPage("/login")
                         .successHandler(authenticationSuccessHandler)
+                        .failureHandler((request, response, exception) -> {
+                            String username = request.getParameter("username");
+                            long retry = rateLimiter.loginRetryAfter(username, sourceResolver.currentSource());
+                            if (retry > 0) {
+                                response.sendRedirect(request.getContextPath() + "/login?rateLimited=" + retry);
+                                response.setHeader("Retry-After", Long.toString(retry));
+                            } else {
+                                response.sendRedirect(request.getContextPath() + "/login?error");
+                            }
+                        })
                         .permitAll())
                 .logout(logout -> logout.logoutSuccessUrl("/").permitAll())
-                .httpBasic(Customizer.withDefaults())
+                .httpBasic(basic -> basic.authenticationEntryPoint(basicFailureEntryPoint))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(
-                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                                basicFailureEntryPoint,
                                 (RequestMatcher) request -> request.getServletPath().startsWith("/api/")));
 
         http.addFilterBefore(new AccountContextValidationFilter(userRepository), AuthorizationFilter.class);

@@ -105,6 +105,7 @@ public class IdentityService {
     /** Verifies a registration or contact-change challenge and returns the verified user. */
     @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyChallenge(Long challengeId, String code) {
+        rateLimiter.consumeSensitiveSource("verification-attempt");
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
         if (challenge.getType() != VerificationChallengeType.REGISTRATION) {
@@ -136,8 +137,6 @@ public class IdentityService {
                 || !previous.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new InvalidIdentityTokenException(message("auth.code_expired"));
         }
-        rateLimiter.consume("verification:" + previous.getType().name() + ":"
-                + previous.getChannel().name(), previous.getTargetValue());
         previous.setConsumedAt(LocalDateTime.now());
         challengeRepository.save(previous);
         return createChallenge(previous.getUser(), previous.getChannel(), previous.getType(),
@@ -192,6 +191,7 @@ public class IdentityService {
     /** Consumes a recovery token and stores the new (hashed) password. */
     @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser resetPassword(String tokenValue, String newPassword) {
+        rateLimiter.consumeSensitiveSource("password-reset-attempt");
         PasswordPolicy.validate(newPassword);
         if (tokenValue == null || !tokenValue.contains(":")) {
             throw new InvalidIdentityTokenException(message("auth.invalid_token"));
@@ -252,6 +252,7 @@ public class IdentityService {
     /** Applies a verified contact change after repeating the uniqueness checks. */
     @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyContactChange(String username, Long challengeId, String code) {
+        rateLimiter.consumeSensitiveSource("contact-verification-attempt");
         AppUser user = currentUserService.require(username);
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));

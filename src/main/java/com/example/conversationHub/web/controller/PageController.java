@@ -496,7 +496,6 @@ public class PageController {
         model.addAttribute("notifications", notificationService.listMine(username));
         model.addAttribute("unreadCount", notificationService.unreadCount(username));
         model.addAttribute("decidableBookingIds", bookingService.decidableBookingIds(username));
-        model.addAttribute("institutionalProvider", me.accountType() == AccountType.INSTITUTIONAL_PROVIDER);
         model.addAttribute("bookingActionOnly", false);
         model.addAttribute("bookingActions", List.of());
         model.addAttribute("cancellableBookingIds", List.of());
@@ -521,32 +520,6 @@ public class PageController {
         switch (me.accountType()) {
             case SEEKER -> model.addAttribute("bookings", bookingService.myBookings(username));
             case INDEPENDENT_PROVIDER -> model.addAttribute("bookings", bookingService.providerBookings(username));
-            case INSTITUTIONAL_PROVIDER -> {
-                boolean mayViewBookings = ui.hasPermission(InstitutionPermission.BOOKING_VIEW.name());
-                boolean mayDecide = ui.hasPermission(InstitutionPermission.BOOKING_DECIDE.name());
-                boolean mayCancel = ui.hasPermission(InstitutionPermission.BOOKING_CANCEL.name());
-                List<com.example.conversationHub.web.dto.BookingView> ownBookings = mayViewBookings
-                        ? bookingService.providerBookings(username) : List.of();
-                model.addAttribute("bookings", ownBookings);
-                if (mayViewBookings) {
-                    LocalDateTime now = LocalDateTime.now();
-                    model.addAttribute("providerBookingStats", Map.of(
-                            "upcoming", ownBookings.stream().filter(b -> b.status() == BookingStatus.CONFIRMED
-                                    && b.startTime() != null && b.startTime().isAfter(now)).count(),
-                            "pending", ownBookings.stream().filter(b -> b.status() == BookingStatus.PENDING).count(),
-                            "completed", ownBookings.stream().filter(b -> b.status() == BookingStatus.COMPLETED).count(),
-                            "cancelled", ownBookings.stream().filter(b -> b.status() == BookingStatus.CANCELLED).count()));
-                }
-                if (mayDecide || mayCancel) {
-                    var actions = bookingService.institutionActionBookings(username);
-                    model.addAttribute("bookingActions", actions);
-                    model.addAttribute("cancellableBookingIds", actions.stream()
-                            .filter(com.example.conversationHub.web.dto.InstitutionBookingActionView::canCancel)
-                            .map(com.example.conversationHub.web.dto.InstitutionBookingActionView::id)
-                            .collect(java.util.stream.Collectors.toSet()));
-                    model.addAttribute("bookingActionOnly", !mayViewBookings);
-                }
-            }
             case MAIN_ADMIN -> throw new IllegalStateException("Main Admin dashboard should be routed separately");
             case CENTER_MANAGER, APPOINTMENT_OFFICER -> {
                 // Only query bookings when the institution role grants appointment view.
@@ -580,8 +553,7 @@ public class PageController {
         RoleVisibilityView ui = roleVisibilityService.forUsername(username);
         List<InstitutionMembership> memberships =
                 accessService.usableMemberships(currentUserService.require(username));
-        if (me.accountType() == AccountType.MAIN_ADMIN
-                || me.accountType() == AccountType.INSTITUTIONAL_PROVIDER || memberships.isEmpty()) {
+        if (me.accountType() == AccountType.MAIN_ADMIN || memberships.isEmpty()) {
             return "redirect:/dashboard";
         }
 
@@ -1036,13 +1008,27 @@ public class PageController {
             var registration = institutionService.registerInstitutionWithTemporaryCredential(
                     request, auth.getName());
             response.setHeader("Cache-Control", "no-store");
-            model.addAttribute("institutionName", institutionName);
-            model.addAttribute("institutionId", registration.institutionId());
-            return "admin/institution-registration-success";
+            ra.addFlashAttribute("institutionRegistration", registration);
+            return "redirect:/dashboard/admin/institutions/registration-success";
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
             return "redirect:/dashboard/admin/institutions/new";
         }
+    }
+
+    @GetMapping("/dashboard/admin/institutions/registration-success")
+    public String institutionRegistrationSuccess(Authentication auth, Model model,
+                                                 RedirectAttributes ra, HttpServletResponse response) {
+        if (profileService.me(auth.getName()).accountType() != AccountType.MAIN_ADMIN) {
+            return "redirect:/dashboard";
+        }
+        if (!(model.getAttribute("institutionRegistration") instanceof
+                com.example.conversationHub.web.dto.InstitutionRegistrationResult)) {
+            return "redirect:/dashboard/admin/institutions/new";
+        }
+        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+        addAdminLayout(auth.getName(), model);
+        return "admin/institution-registration-success";
     }
 
     @GetMapping("/dashboard/admin/providers/independent/new")
@@ -1077,11 +1063,26 @@ public class PageController {
                     new AdminIndependentProviderRegistrationRequest(name, phone, email, languageCode, category),
                     auth.getName());
             response.setHeader("Cache-Control", "no-store");
-            model.addAttribute("providerCategory", result.category());
-            return "admin/provider-registration-success";
+            ra.addFlashAttribute("providerRegistration", result);
+            return "redirect:/dashboard/admin/providers/independent/registration-success";
         } catch (Exception e) {
             ra.addFlashAttribute("error", e.getMessage());
             return "redirect:/dashboard/admin/providers/independent/new";
         }
+    }
+
+    @GetMapping("/dashboard/admin/providers/independent/registration-success")
+    public String independentProviderRegistrationSuccess(Authentication auth, Model model,
+                                                         RedirectAttributes ra, HttpServletResponse response) {
+        if (profileService.me(auth.getName()).accountType() != AccountType.MAIN_ADMIN) {
+            return "redirect:/dashboard";
+        }
+        if (!(model.getAttribute("providerRegistration") instanceof
+                com.example.conversationHub.web.dto.ProviderRegistrationResult)) {
+            return "redirect:/dashboard/admin/providers/independent/new";
+        }
+        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+        addAdminLayout(auth.getName(), model);
+        return "admin/provider-registration-success";
     }
 }

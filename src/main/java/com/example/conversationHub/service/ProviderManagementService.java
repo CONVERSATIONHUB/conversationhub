@@ -133,9 +133,6 @@ public class ProviderManagementService {
         if (request.languageCode() == null) {
             throw new IllegalArgumentException("Preferred language is required");
         }
-        if (!identityNotificationService.isConfiguredFor(VerificationChannel.PHONE)) {
-            throw new NotificationDeliveryUnavailableException();
-        }
         ServiceEntity service = serviceRepository.findByCategoryAndActiveTrue(request.category()).stream()
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("No active service is configured for this category"));
@@ -159,9 +156,9 @@ public class ProviderManagementService {
         // longer represents a qualification decision or a prerequisite for operation.
         provider.setVerificationStatus(VerificationStatus.VERIFIED);
         Provider saved = linkAndSave(user, provider);
-        identityNotificationService.sendTemporaryPassword(user.getPhone(), temporaryPassword);
         auditService.record(admin, "INDEPENDENT_PROVIDER_REGISTERED", "PROVIDER", saved.getId());
-        return new ProviderRegistrationResult(request.category());
+        return new ProviderRegistrationResult(request.category(), saved.getName(),
+                user.getPhone(), temporaryPassword);
     }
 
     @Transactional(readOnly = true)
@@ -376,9 +373,8 @@ public class ProviderManagementService {
     @Transactional(readOnly = true)
     public ProviderOwnProfileView getOwnProviderProfile(String username) {
         AppUser actor = currentUserService.require(username);
-        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-            throw new ForbiddenException("Only provider accounts can view a provider profile");
+        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+            throw new ForbiddenException("Only independent providers can view their provider profile");
         }
         if (!actor.isActive()) {
             throw new ForbiddenException("Provider account is suspended");
@@ -420,9 +416,8 @@ public class ProviderManagementService {
         if (!actor.isActive()) {
             throw new ForbiddenException("Provider account is suspended");
         }
-        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-            throw new ForbiddenException("Only provider accounts can view provider statistics");
+        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+            throw new ForbiddenException("Only independent providers can view provider statistics");
         }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
@@ -465,9 +460,8 @@ public class ProviderManagementService {
     /** PUT /api/providers/me: provider profile updates take effect immediately. */
     public void updateOwnProvider(String username, ProviderUpdateRequest request) {
         AppUser actor = currentUserService.require(username);
-        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER
-                && actor.getAccountType() != AccountType.INSTITUTIONAL_PROVIDER) {
-            throw new ForbiddenException("Only provider accounts can update a provider profile");
+        if (actor.getAccountType() != AccountType.INDEPENDENT_PROVIDER) {
+            throw new ForbiddenException("Only independent providers can update their provider profile");
         }
         Provider provider = providerRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalArgumentException("No provider profile for this account"));
