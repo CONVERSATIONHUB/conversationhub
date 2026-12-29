@@ -20,13 +20,16 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     private final AppUserRepository userRepository;
     private final com.example.conversationHub.service.AuthenticationRateLimiter rateLimiter;
     private final RequestSourceResolver sourceResolver;
+    private final com.example.conversationHub.config.IdentityVerificationProperties verificationProperties;
 
     public UserDetailsServiceImpl(AppUserRepository userRepository,
                                   com.example.conversationHub.service.AuthenticationRateLimiter rateLimiter,
-                                  RequestSourceResolver sourceResolver) {
+                                  RequestSourceResolver sourceResolver,
+                                  com.example.conversationHub.config.IdentityVerificationProperties verificationProperties) {
         this.userRepository = userRepository;
         this.rateLimiter = rateLimiter;
         this.sourceResolver = sourceResolver;
+        this.verificationProperties = verificationProperties;
     }
 
     @Override
@@ -51,10 +54,14 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         }
         String authority = "ROLE_" + accountType.name();
 
+        // External identity verification can be disabled by server configuration.
+        // When disabled, account ownership verification is not required for login,
+        // but inactive accounts and legacy institutional-provider identities remain blocked.
+        boolean blockedByVerification = verificationProperties.isEnabled() && !user.isVerified();
         return User.withUsername(username)
                 .password(user.getPasswordHash())
                 .authorities(AuthorityUtils.createAuthorityList(authority))
-                .disabled(!user.isActive() || !user.isVerified()
+                .disabled(!user.isActive() || blockedByVerification
                         || accountType == AccountType.INSTITUTIONAL_PROVIDER)
                 .build();
     }

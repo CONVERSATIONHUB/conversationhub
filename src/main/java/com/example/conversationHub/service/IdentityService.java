@@ -51,6 +51,7 @@ public class IdentityService {
     private final AuthenticationRateLimiter rateLimiter;
     private final SessionRegistry sessionRegistry;
     private final MessageSource messageSource;
+    private final com.example.conversationHub.config.IdentityVerificationProperties verificationProperties;
     private final long codeTtlMinutes;
     private final long resetTtlMinutes;
     private final int maxAttempts;
@@ -65,6 +66,7 @@ public class IdentityService {
                            AuthenticationRateLimiter rateLimiter,
                            SessionRegistry sessionRegistry,
                            MessageSource messageSource,
+                           com.example.conversationHub.config.IdentityVerificationProperties verificationProperties,
                            @Value("${app.verification.code-ttl-minutes:30}") long codeTtlMinutes,
                            @Value("${app.password-reset.ttl-minutes:30}") long resetTtlMinutes,
                            @Value("${app.verification.max-attempts:5}") int maxAttempts) {
@@ -78,9 +80,14 @@ public class IdentityService {
         this.rateLimiter = rateLimiter;
         this.sessionRegistry = sessionRegistry;
         this.messageSource = messageSource;
+        this.verificationProperties = verificationProperties;
         this.codeTtlMinutes = codeTtlMinutes;
         this.resetTtlMinutes = resetTtlMinutes;
         this.maxAttempts = maxAttempts;
+    }
+
+    public boolean isVerificationEnabled() {
+        return verificationProperties.isEnabled();
     }
 
     public AuthChallengeResponse createChallenge(AppUser user, VerificationChannel channel,
@@ -106,6 +113,9 @@ public class IdentityService {
     @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyChallenge(Long challengeId, String code) {
         rateLimiter.consumeSensitiveSource("verification-attempt");
+        if (!isVerificationEnabled()) {
+            throw new InvalidIdentityTokenException(message("auth.verification_disabled"));
+        }
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
         if (challenge.getType() != VerificationChallengeType.REGISTRATION) {
@@ -131,6 +141,9 @@ public class IdentityService {
 
     /** Invalidates the previous challenge and issues a fresh one for the same purpose. */
     public AuthChallengeResponse resendCode(Long challengeId) {
+        if (!isVerificationEnabled()) {
+            throw new InvalidIdentityTokenException(message("auth.verification_disabled"));
+        }
         VerificationChallenge previous = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));
         if (previous.getAttempts() >= maxAttempts || previous.getConsumedAt() != null
@@ -150,6 +163,11 @@ public class IdentityService {
     /** Issues a reset token only through the user's verified phone; callers always get the same response. */
     public void forgotPassword(String identifier) {
         rateLimiter.consume("password-reset", identifier);
+        // When external identity verification is disabled, no out-of-band delivery is possible.
+        // Fail safely by returning the same generic response without issuing a deliverable token.
+        if (!isVerificationEnabled()) {
+            return;
+        }
         requireDelivery(VerificationChannel.PHONE);
         if (identifier == null || identifier.isBlank()) {
             return;
@@ -233,19 +251,27 @@ public class IdentityService {
         String newPhone = normalize(phone);
         String newEmail = normalize(email);
 
-        VerificationChannel channel;
-        String targetValue;
-        if (newPhone != null && !newPhone.equals(normalize(user.getPhone()))) {
-            assertPhoneAvailable(newPhone, user);
-            channel = VerificationChannel.PHONE;
-            targetValue = newPhone;
-        } else if (newEmail != null && !newEmail.equalsIgnoreCase(normalize(user.getEmail()))) {
-            assertEmailAvailable(newEmail, user);
-            channel = VerificationChannel.EMAIL;
-            targetValue = newEmail;
-        } else {
+        boolean phoneChanged = newPhone != null && !newPhone.equals(normalize(user.getPhone()));
+        boolean emailChanged = newEmail != null && !newEmail.equalsIgnoreCase(normalize(user.getEmail()));
+        if (!phoneChanged && !emailChanged) {
             throw new IllegalArgumentException("No new contact value was supplied");
         }
+        if (phoneChanged) assertPhoneAvailable(newPhone, user);
+        if (emailChanged) assertEmailAvailable(newEmail, user);
+
+        if (!isVerificationEnabled()) {
+            // External identity verification is disabled: store the new contact directly,
+            // but never represent ownership as externally verified.
+            if (phoneChanged) user.setPhone(newPhone);
+            if (emailChanged) user.setEmail(newEmail);
+            user.setVerified(false);
+            userRepository.save(user);
+            auditService.record(user, "CONTACT_UPDATED", "APP_USER", user.getId());
+            return new AuthChallengeResponse(null, null, null, user.getId());
+        }
+
+        VerificationChannel channel = phoneChanged ? VerificationChannel.PHONE : VerificationChannel.EMAIL;
+        String targetValue = phoneChanged ? newPhone : newEmail;
         return createChallenge(user, channel, VerificationChallengeType.CONTACT_CHANGE, targetValue);
     }
 
@@ -253,6 +279,9 @@ public class IdentityService {
     @Transactional(noRollbackFor = InvalidIdentityTokenException.class)
     public AppUser verifyContactChange(String username, Long challengeId, String code) {
         rateLimiter.consumeSensitiveSource("contact-verification-attempt");
+        if (!isVerificationEnabled()) {
+            throw new InvalidIdentityTokenException(message("auth.verification_disabled"));
+        }
         AppUser user = currentUserService.require(username);
         VerificationChallenge challenge = challengeRepository.findById(challengeId)
                 .orElseThrow(() -> new InvalidIdentityTokenException(message("auth.invalid_code")));

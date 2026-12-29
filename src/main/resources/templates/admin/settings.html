@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page(#{admin.settings.title} + ' - ' + #{app.name}, ~{::#adminSettings})}">
+<main id="adminSettings" class="workspace-main py-8 lg:py-10">
+    <section class="mx-auto max-w-4xl space-y-6">
+        <header>
+            <h1 class="font-display text-3xl text-ink" th:text="#{admin.settings.title}">Platform settings</h1>
+        </header>
+        <section class="glass rounded-2xl p-5 sm:p-6" aria-labelledby="defaultLanguageTitle">
+            <h2 id="defaultLanguageTitle" class="font-display text-xl text-ink" th:text="#{admin.settings.defaultLanguage}">Default language</h2>
+            <form id="adminDefaultLanguageForm" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"
+                  th:attr="data-loading=#{admin.settings.loading},data-saved=#{admin.settings.saved},data-error=#{admin.settings.error}">
+                <label class="grid flex-1 gap-1.5 text-sm font-medium text-ink" for="adminDefaultLanguage" th:text="#{auth.register.language}">Language</label>
+                <select id="adminDefaultLanguage" class="field min-w-0 flex-1" required>
+                    <option value="EN" th:text="#{language.english}">English</option>
+                    <option value="SW" th:text="#{language.swahili}">Swahili</option>
+                </select>
+                <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit" th:text="#{common.save}">Save</button>
+            </form>
+            <p id="adminDefaultLanguageFeedback" class="mt-3 text-sm text-ink/65" role="status" aria-live="polite"></p>
+        </section>
+    </section>
+    <script th:src="@{/js/admin-settings.js}" defer></script>
+</main>
+</html>

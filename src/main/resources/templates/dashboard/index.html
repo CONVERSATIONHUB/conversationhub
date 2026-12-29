@@ -4,7 +4,7 @@
 
 <section class="seeker-account-page py-8 lg:py-10" th:if="${ui.seeker}" id="seeker-dashboard"
          th:attr="data-withdraw-confirm=#{seeker.appointments.confirmWithdraw},data-cancel-confirm=#{seeker.appointments.confirmCancel},data-reschedule-loading=#{seeker.reschedule.loading},data-reschedule-choose-slot=#{seeker.reschedule.chooseSlot},data-reschedule-empty=#{seeker.reschedule.noSlots},data-reschedule-load-error=#{seeker.reschedule.loadError},data-reschedule-submit-loading=#{seeker.reschedule.submitting},data-reschedule-submit=#{seeker.reschedule.submit},data-reschedule-success=#{seeker.reschedule.success},data-reschedule-validation=#{seeker.reschedule.validationError},data-reschedule-unavailable=#{seeker.reschedule.unavailable},data-reschedule-session=#{seeker.reschedule.sessionExpired},data-reschedule-forbidden=#{seeker.reschedule.forbidden},data-reschedule-network=#{seeker.reschedule.networkError},data-reschedule-server=#{seeker.reschedule.serverError},data-reschedule-csrf=#{seeker.reschedule.csrfUnavailable},data-reschedule-pending=#{seeker.reschedule.status.pending},data-reschedule-approved=#{seeker.reschedule.status.approved},data-reschedule-rejected=#{seeker.reschedule.status.rejected},data-reschedule-current=#{seeker.reschedule.current},data-reschedule-requested-time=#{seeker.reschedule.requestedTime}">
-    <header class="seeker-welcome glass">
+    <header class="seeker-welcome glass" th:if="${page == 'overview'}">
         <div>
             <div class="section-badge" th:text="#{seeker.dashboard.badge}">SEEKER SPACE</div>
             <h1 class="font-display mt-4 text-4xl text-ink"><span th:text="#{dashboard.welcome}">Welcome</span>, <span th:text="${me.name}">User</span></h1>
@@ -18,9 +18,9 @@
 
     <div class="seeker-account-layout mt-7">
         <div class="seeker-account-content">
-            <section aria-labelledby="seeker-overview-title">
+            <section aria-labelledby="seeker-overview-title" th:if="${page == 'overview'}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.dashboard.overview}">OVERVIEW</p><h2 id="seeker-overview-title" class="font-display text-2xl" th:text="#{seeker.dashboard.summary}">Your activity</h2></div>
-                    <a class="seeker-text-link" href="#my-appointments" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
+                    <a class="seeker-text-link" th:href="@{/dashboard/appointments}" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
                 <div class="seeker-stat-grid">
                     <article class="seeker-stat-card seeker-stat-analytics"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m5 10V5m5 14v-7m5 7V3M2 21h20"/></svg><span th:text="#{seeker.stat.total}">Total appointments</span></span><strong data-seeker-count="total" th:text="${#lists.size(bookings)}">0</strong></article>
                     <article class="seeker-stat-card seeker-stat-pending"><span class="seeker-stat-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg><span th:text="#{seeker.stat.pending}">Pending requests</span></span><strong data-seeker-count="pending">0</strong></article>
@@ -30,14 +30,14 @@
                 </div>
             </section>
 
-            <section class="seeker-panel glass" aria-labelledby="seeker-upcoming-title">
+            <section class="seeker-panel glass" aria-labelledby="seeker-upcoming-title" th:if="${page == 'overview'}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.appointments.next}">NEXT STEPS</p><h2 id="seeker-upcoming-title" class="font-display text-2xl" th:text="#{seeker.appointments.upcoming}">Upcoming appointments</h2></div></div>
                 <div id="seekerUpcomingPreview" class="seeker-upcoming-list" aria-live="polite"></div>
                 <p id="seekerUpcomingEmpty" class="seeker-empty-copy" th:text="#{seeker.appointments.noUpcoming}">No upcoming confirmed appointments.</p>
             </section>
 
-            <section class="seeker-panel seeker-recent-panel" aria-labelledby="seeker-recent-title">
-                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.dashboard.overview}">OVERVIEW</p><h2 id="seeker-recent-title" class="font-display text-2xl" th:text="#{seeker.activity.recent}">Recent activity</h2></div><a class="seeker-text-link" href="#my-appointments" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
+            <section class="seeker-panel seeker-recent-panel" aria-labelledby="seeker-recent-title" th:if="${page == 'overview'}">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.dashboard.overview}">OVERVIEW</p><h2 id="seeker-recent-title" class="font-display text-2xl" th:text="#{seeker.activity.recent}">Recent activity</h2></div><a class="seeker-text-link" th:href="@{/dashboard/appointments}" th:text="#{seeker.appointments.viewAll}">View appointments</a></div>
                 <div id="seekerRecentPreview" class="seeker-recent-list">
                     <article class="seeker-recent-item" th:each="b : ${bookings}" th:attr="data-recent-booking='',data-status=${b.status.name()},data-submitted-at=${b.submittedAt}">
                         <span class="seeker-recent-marker" aria-hidden="true"></span><div><strong th:text="${b.providerName}">Provider</strong><p th:text="${b.serviceType != null ? b.serviceType : #messages.msg('seeker.appointments.serviceUnavailable')}">Service</p></div>
@@ -48,8 +48,8 @@
                 </div>
             </section>
 
-            <section class="seeker-panel glass" aria-labelledby="seeker-notification-preview-title">
-                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.notifications.eyebrow}">UPDATES</p><h2 id="seeker-notification-preview-title" class="font-display text-2xl" th:text="#{seeker.notifications.preview}">Recent notifications</h2></div><a class="seeker-text-link" href="#my-notifications" th:text="#{seeker.notifications.viewAll}">View all</a></div>
+            <section class="seeker-panel glass" aria-labelledby="seeker-notification-preview-title" th:if="${page == 'overview'}">
+                <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.notifications.eyebrow}">UPDATES</p><h2 id="seeker-notification-preview-title" class="font-display text-2xl" th:text="#{seeker.notifications.preview}">Recent notifications</h2></div><a class="seeker-text-link" th:href="@{/dashboard/notifications}" th:text="#{seeker.notifications.viewAll}">View all</a></div>
                 <div class="seeker-notification-list">
                     <article class="seeker-notification" th:each="n,stat : ${notifications}" th:if="${stat.index < 3}" th:classappend="${n.read} ? '' : ' is-unread'">
                         <span class="seeker-unread-dot" aria-hidden="true" th:if="${!n.read}"></span>
@@ -59,7 +59,7 @@
                 </div>
             </section>
 
-            <section id="my-appointments" class="seeker-panel glass" aria-labelledby="seeker-appointments-title">
+            <section id="my-appointments" class="seeker-panel glass" aria-labelledby="seeker-appointments-title" th:if="${page == 'appointments'}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.nav.account}">MY ACCOUNT</p><h2 id="seeker-appointments-title" class="font-display text-2xl" th:text="#{seeker.nav.appointments}">My Appointments</h2></div>
                     <a class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:href="@{/search}" th:text="#{seeker.discover}">Discover services</a></div>
                 <div class="seeker-appointment-tools">
@@ -123,7 +123,7 @@
                 </form>
             </dialog>
 
-            <section id="my-notifications" class="seeker-panel glass" aria-labelledby="seeker-notifications-title" data-notification-center
+            <section id="my-notifications" class="seeker-panel glass" aria-labelledby="seeker-notifications-title" data-notification-center th:if="${page == 'notifications'}"
                      th:attr="data-notification-marking=#{notifications.marking},data-notification-marked-read=#{notifications.markedRead},data-notification-marked-all=#{notifications.markedAllRead},data-notification-error=#{notifications.updateError},data-notification-csrf-error=#{notifications.csrfError}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.notifications.eyebrow}">UPDATES</p><h2 id="seeker-notifications-title" class="font-display text-2xl" th:text="#{seeker.nav.notifications}">Notifications</h2></div>
                     <button type="button" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" data-mark-all-read th:disabled="${unreadCount == 0}" th:text="#{notifications.markAllRead}">Mark all as read</button></div>
@@ -139,18 +139,18 @@
                 <div class="seeker-notification-feedback" data-notification-feedback role="status" aria-live="polite"></div>
             </section>
 
-            <section id="my-profile" class="seeker-panel glass" aria-labelledby="seeker-profile-title">
+            <section id="my-profile" class="seeker-panel glass" aria-labelledby="seeker-profile-title" th:if="${page == 'account'}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.profile.eyebrow}">YOUR DETAILS</p><h2 id="seeker-profile-title" class="font-display text-2xl" th:text="#{seeker.nav.profile}">My Profile</h2></div></div>
                 <dl class="seeker-profile-grid">
                     <div><dt th:text="#{auth.register.name}">Full name</dt><dd th:text="${me.name}">Name</dd></div>
                     <div><dt th:text="#{auth.register.phone}">Phone</dt><dd th:text="${me.phone}">Phone</dd></div>
                     <div><dt th:text="#{auth.register.email}">Email</dt><dd th:text="${me.email != null and !me.email.isBlank() ? me.email : #messages.msg('seeker.profile.notProvided')}">Email</dd></div>
-                    <div><dt th:text="#{seeker.profile.verification}">Contact verification</dt><dd th:text="${me.verified ? #messages.msg('seeker.profile.verified') : #messages.msg('seeker.profile.unverified')}">Verification status</dd></div>
+                    <div><dt th:text="#{seeker.profile.verification}">Contact verification</dt><dd th:text="${me.verified ? #messages.msg('seeker.profile.verified') : (!identityVerificationEnabled ? #messages.msg('seeker.profile.verificationDisabled') : #messages.msg('seeker.profile.unverified'))}">Verification status</dd></div>
                 </dl>
                 <p class="seeker-integration-note" th:text="#{seeker.profile.editUnavailable}">Profile editing and contact verification are not available through the current backend interface.</p>
             </section>
 
-            <section id="account-settings" class="seeker-panel glass" aria-labelledby="seeker-settings-title">
+            <section id="account-settings" class="seeker-panel glass" aria-labelledby="seeker-settings-title" th:if="${page == 'account'}">
                 <div class="seeker-section-heading"><div><p class="seeker-eyebrow" th:text="#{seeker.settings.eyebrow}">PREFERENCES</p><h2 id="seeker-settings-title" class="font-display text-2xl" th:text="#{seeker.nav.settings}">Settings</h2></div></div>
                 <div class="seeker-settings-grid">
                     <form id="seekerLanguageForm" class="seeker-setting-item" th:attr="data-saved-message=#{seeker.settings.saved}">
@@ -170,7 +170,7 @@
 </section>
 
 <section class="py-8 lg:py-10" th:unless="${ui.seeker}" id="workspace-overview">
-    <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between fade-up">
+    <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between fade-up" th:if="${page == 'overview'}">
         <div>
             <div class="section-badge" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">ACCOUNT</div>
             <h1 class="font-display mt-4 text-4xl text-ink"><span th:text="#{dashboard.welcome}">Welcome</span>, <span th:text="${me.name}">User</span></h1>
@@ -190,12 +190,12 @@
         </div>
     </div>
 
-    <div th:if="${success}" th:text="${success}" class="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"></div>
-    <div th:if="${error}" th:text="${error}" class="mt-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
+    <div th:if="${success and page == 'overview'}" th:text="${success}" class="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"></div>
+    <div th:if="${error and page == 'overview'}" th:text="${error}" class="mt-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
 
-    <div class="mt-8 grid gap-6 xl:grid-cols-3">
+    <div class="mt-8 grid gap-6 xl:grid-cols-3" th:if="${page == 'overview' or page == 'notifications' or page == 'account'}">
         <div class="space-y-6 xl:col-span-2">
-            <section id="workspace-bookings" th:if="${ui.bookings}" class="glass rounded-[2rem] p-6 sm:p-7 fade-up-delay" aria-labelledby="providerBookingHeading">
+            <section id="workspace-bookings" th:if="${ui.bookings and page == 'overview'}" class="glass rounded-[2rem] p-6 sm:p-7 fade-up-delay" aria-labelledby="providerBookingHeading">
                 <div class="flex items-center justify-between gap-4 mb-5">
                     <h2 id="providerBookingHeading" class="font-display text-2xl" th:text="#{dashboard.bookings}">Bookings</h2>
                     <span class="text-xs font-semibold uppercase tracking-wide text-ink/45" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">ROLE</span>
@@ -250,7 +250,7 @@
                 </div>
             </div>
 
-            <div id="workspace-institution-providers" th:if="${ui.institutionProviders}" class="glass rounded-[2rem] p-6 sm:p-7">
+            <div id="workspace-institution-providers" th:if="${ui.institutionProviders and page == 'overview'}" class="glass rounded-[2rem] p-6 sm:p-7">
                 <h2 class="font-display text-2xl mb-2">Institution providers</h2>
                 <p class="text-sm text-ink/55 mb-5" th:text="${ui.hasPermission('STAFF_MANAGE') or ui.hasPermission('PROVIDER_MANAGE')} ? 'Providers covered by your institution role and provider scope.' : 'Providers under your institution for appointment coordination.'">Institution providers.</p>
                 <div class="space-y-3">
@@ -268,7 +268,7 @@
         </div>
 
         <div class="space-y-6">
-            <div id="workspace-notifications" th:if="${ui.ownProvider or ui.institutionStaff}" hidden tabindex="-1" class="glass scroll-mt-24 rounded-[2rem] p-6 fade-up-delay-2" data-notification-center
+            <div id="workspace-notifications" th:if="${(ui.ownProvider or ui.institutionStaff) and page == 'notifications'}" class="glass scroll-mt-24 rounded-[2rem] p-6 fade-up-delay-2" data-notification-center
                  th:attr="data-notification-marking=#{notifications.marking},data-notification-marked-read=#{notifications.markedRead},data-notification-marked-all=#{notifications.markedAllRead},data-notification-error=#{notifications.updateError},data-notification-csrf-error=#{notifications.csrfError}">
                 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <h2 class="font-display text-2xl" th:text="#{dashboard.notifications}">Notifications</h2>
@@ -293,19 +293,19 @@
                 <div class="seeker-notification-feedback mt-3 text-sm" data-notification-feedback role="status" aria-live="polite"></div>
             </div>
 
-            <div id="workspace-account" th:if="${ui.account}" hidden tabindex="-1" class="brand-panel scroll-mt-24 rounded-[2rem] p-6 text-white shadow-soft">
+            <div id="workspace-account" th:if="${ui.account and page == 'account'}" class="brand-panel scroll-mt-24 rounded-[2rem] p-6 text-white shadow-soft">
                 <h2 class="font-display text-2xl" th:text="#{dashboard.account}">Account</h2>
                 <div class="mt-5 space-y-3 text-sm">
-                    <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60">Role</span><span class="font-medium text-right" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">ROLE</span></div>
+                    <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60" th:text="#{workspace.role.label}">Role</span><span class="font-medium text-right" th:text="${activeInstitutionRoleLabel != null ? activeInstitutionRoleLabel : me.accountType}">ROLE</span></div>
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60" th:text="#{auth.register.phone}">Phone</span><span class="font-medium" th:text="${me.phone}">phone</span></div>
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60" th:text="#{auth.register.email}">Email</span><span class="font-medium text-right" th:text="${me.email != null ? me.email : '—'}">email</span></div>
                     <div class="flex justify-between gap-4 border-b border-white/10 pb-3"><span class="text-white/60" th:text="#{auth.register.language}">Language</span><span class="font-medium" th:text="${me.languageCode}">EN</span></div>
-                    <div class="flex justify-between gap-4"><span class="text-white/60">Status</span><span class="font-medium" th:text="${me.verified ? '✓ Verified' : 'Pending'}">Verified</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-white/60" th:text="#{seeker.profile.verification}">Contact verification</span><span class="font-medium" th:text="${me.verified ? #messages.msg('seeker.profile.verified') : (!identityVerificationEnabled ? #messages.msg('seeker.profile.verificationDisabled') : #messages.msg('seeker.profile.unverified'))}">Verified</span></div>
                 </div>
-                <div th:if="${!#lists.isEmpty(ui.permissionLabels)}" class="mt-5 border-t border-white/10 pt-4">
-                    <h3 class="text-xs font-semibold uppercase tracking-wide text-white/60">Permissions granted by your role</h3>
+                <div th:if="${activeInstitutionPermissionLabels != null and !#lists.isEmpty(activeInstitutionPermissionLabels)}" class="mt-5 border-t border-white/10 pt-4">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-white/60" th:text="#{institution.account.permissions}">Permissions granted by your role</h3>
                     <ul class="mt-3 space-y-1 text-sm text-white/85">
-                        <li th:each="label : ${ui.permissionLabels}" th:text="${label}">Permission</li>
+                        <li th:each="label : ${activeInstitutionPermissionLabels}" th:text="${label}">Permission</li>
                     </ul>
                 </div>
             </div>
@@ -325,6 +325,5 @@
     <div th:if="${!ui.bookings and !ui.institutionProviders and !ui.pendingApprovals and !ui.adminManage and !ui.audit and !ui.institutionManage and !ui.hasPermission('REPORT_EXPORT')}"
          class="glass rounded-[2rem] p-6 text-sm text-ink/60" th:text="#{dashboard.noWorkspaceAccess}">No workspace sections are available for your current role.</div>
 </section>
-<script th:if="${ui.seeker or ui.ownProvider or ui.institutionStaff}" th:src="@{/js/notification-center.js}" defer></script>
 </div>
 </html>

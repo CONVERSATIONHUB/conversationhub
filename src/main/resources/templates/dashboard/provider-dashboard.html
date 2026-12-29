@@ -1,23 +1,24 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{fragments/layout :: page('Provider Workspace - ' + #{app.name}, ~{::#providerWorkspace})}">
-<main id="providerWorkspace" class="workspace-main py-8 lg:py-10"
-      th:attr="data-provider-id=${providerProfile.id}">
+      th:replace="~{fragments/layout :: page(${#messages.msg('provider.page.' + page + '.title') + ' - ' + #messages.msg('app.name')}, ~{::#providerWorkspace})}">
+    <main id="providerWorkspace" class="workspace-main py-8 lg:py-10"
+      th:attr="data-provider-id=${providerProfile.id},data-page=${page},data-slot-validation=#{provider.availability.validation},data-slot-empty=#{provider.availability.empty},data-slot-loading=#{provider.availability.slotsLoading},data-weekly-loading=#{provider.availability.weeklyLoading},data-blocked-loading=#{provider.availability.blockedLoading},data-slot-available=#{provider.availability.available},data-slot-blocked=#{provider.availability.blockedStatus},data-slot-full=#{provider.availability.full},data-slot-saved=#{provider.availability.slotSaved},data-weekly-saved=#{provider.availability.weeklySaved},data-date-blocked=#{provider.availability.dateBlocked},data-slot-updated=#{provider.availability.slotUpdated},data-date-unblocked=#{provider.availability.dateUnblocked},data-weekly-removed=#{provider.availability.weeklyRemoved},data-slots-generated=#{provider.availability.slotsGenerated},data-request-error=#{provider.availability.requestError},data-capacity-label=#{provider.availability.capacityShort},data-booked-label=#{provider.availability.booked},data-block-label=#{provider.availability.block},data-unblock-label=#{provider.availability.unblock},data-remove-label=#{provider.availability.remove}">
     <header class="glass flex flex-col gap-5 rounded-[2rem] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
         <div>
-            <p class="section-badge">INDEPENDENT PROVIDER</p>
-            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="${providerProfile.name}">Provider Workspace</h1>
+            <p class="section-badge" th:text="${#messages.msg('provider.page.' + page + '.badge')}">INDEPENDENT PROVIDER</p>
+            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="${#messages.msg('provider.page.' + page + '.title')}">Provider Workspace</h1>
+            <p class="mt-2 text-sm text-ink/60" th:text="${providerProfile.name}">Provider name</p>
             <p class="mt-2 text-sm text-ink/60" th:text="${providerProfile.lifecycleStatus}">ACTIVE</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a th:if="${providerProfile.published}" th:href="@{'/provider/' + ${providerProfile.id}}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">View public profile</a>
-            <a th:href="@{/dashboard}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold">Account & notifications</a>
+            <a th:href="@{/dashboard/account}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{dashboard.account}">My account</a>
         </div>
     </header>
 
     <div id="providerFeedback" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm font-medium" role="status" aria-live="polite"></div>
 
-    <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Personal statistics">
+    <section th:if="${page == 'overview'}" class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Personal statistics">
         <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Pending requests</p><strong id="statPending" class="font-display mt-1 block text-3xl text-brand" th:text="${providerStats.pendingBookings}">0</strong></article>
         <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Confirmed</p><strong id="statConfirmed" class="font-display mt-1 block text-3xl text-emerald-700" th:text="${providerStats.confirmedBookings}">0</strong></article>
         <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Completed</p><strong id="statCompleted" class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.completedBookings}">0</strong></article>
@@ -25,7 +26,7 @@
         <article class="glass rounded-2xl p-4"><p class="text-xs text-ink/55">Upcoming open slots</p><strong id="statSlots" class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.upcomingSlots}">0</strong></article>
     </section>
 
-    <section class="mt-5 rounded-2xl border p-5"
+    <section th:if="${page == 'overview'}" class="mt-5 rounded-2xl border p-5"
              th:classappend="${profileComplete} ? ' border-emerald-200 bg-emerald-50' : ' border-amber-200 bg-amber-50'"
              aria-labelledby="profileCompletionTitle">
         <h2 id="profileCompletionTitle" class="font-semibold text-ink"
@@ -34,8 +35,17 @@
         <p th:if="${!profileComplete}" class="mt-2 text-sm text-ink/70" th:text="${'Still needed: ' + #strings.listJoin(missingProfileItems, ', ')}">Still needed: profile information</p>
     </section>
 
-    <div class="mt-6 grid gap-6 xl:grid-cols-2">
-        <section class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerBookingsTitle">
+    <section th:if="${page == 'reports'}" class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-labelledby="providerReportTitle">
+        <h2 id="providerReportTitle" class="sr-only" th:text="#{provider.page.reports.title}">Provider statistics</h2>
+        <article class="glass rounded-2xl p-4"><p class="text-sm text-ink/55">Pending requests</p><strong class="font-display mt-1 block text-3xl text-brand" th:text="${providerStats.pendingBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-sm text-ink/55">Confirmed</p><strong class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.confirmedBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-sm text-ink/55">Completed</p><strong class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.completedBookings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-sm text-ink/55">Active services</p><strong class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.activeOfferings}">0</strong></article>
+        <article class="glass rounded-2xl p-4"><p class="text-sm text-ink/55">Upcoming open slots</p><strong class="font-display mt-1 block text-3xl text-ink" th:text="${providerStats.upcomingSlots}">0</strong></article>
+    </section>
+
+    <div th:if="${page == 'appointments' or page == 'services' or page == 'availability-create' or page == 'availability-slots' or page == 'availability-weekly' or page == 'availability-blocked' or page == 'profile'}" class="mt-6 grid gap-6 xl:grid-cols-2">
+        <section th:if="${page == 'appointments'}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerBookingsTitle">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">APPOINTMENTS</p>
@@ -50,7 +60,7 @@
             </div>
         </section>
 
-        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerOfferingsTitle">
+        <section th:if="${page == 'services'}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerOfferingsTitle">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">CATALOGUE & PRICING</p>
@@ -89,74 +99,74 @@
             <div id="offeringsList" class="mt-4 space-y-3" aria-live="polite"></div>
         </section>
 
-        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerScheduleTitle">
-            <div class="mb-4 flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">AVAILABILITY</p>
-                    <h2 id="providerScheduleTitle" class="font-display mt-1 text-2xl text-ink">Schedule & unavailable dates</h2>
-                </div>
-                <button id="refreshProviderSchedule" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
-            </div>
-            <form id="providerSlotForm" class="grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
-                <label class="text-sm font-medium text-ink">Starts
-                    <input class="field mt-1 w-full" name="startTime" type="datetime-local" required>
-                </label>
-                <label class="text-sm font-medium text-ink">Ends
-                    <input class="field mt-1 w-full" name="endTime" type="datetime-local" required>
-                </label>
-                <label class="text-sm font-medium text-ink">Capacity
-                    <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
-                </label>
-                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Add slot</button>
+        <section th:if="${page == 'availability-create'}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerCreateSlotTitle">
+            <h2 id="providerCreateSlotTitle" class="font-display text-2xl text-ink" th:text="#{provider.availability.create}">Create availability slot</h2>
+            <form id="providerSlotForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startDate}">Start date</span><input class="field mt-1 w-full" name="startDate" type="date" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startTime}">Start time</span><input class="field mt-1 w-full" name="startTime" type="time" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.endDate}">End date</span><input class="field mt-1 w-full" name="endDate" type="date" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.endTime}">End time</span><input class="field mt-1 w-full" name="endTime" type="time" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.capacity}">Capacity</span><input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required></label>
+                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit" th:text="#{provider.availability.addSlot}">Add slot</button>
+                <p data-operation-feedback class="hidden sm:col-span-2 rounded-xl border px-3 py-2 text-sm" role="status" aria-live="polite"></p>
             </form>
-            <div id="providerSlotsList" class="mt-4 space-y-2"></div>
-
-            <details class="mt-4 rounded-2xl border border-ink/10 p-4">
-                <summary class="cursor-pointer text-sm font-semibold text-ink">Weekly recurring schedule</summary>
-                <form id="providerRecurrenceForm" class="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label class="text-sm font-medium text-ink">Day
-                        <select class="field mt-1 w-full" name="dayOfWeek" required>
-                            <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
-                            <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
-                        </select>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Capacity
-                        <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Start time
-                        <input class="field mt-1 w-full" name="startTime" type="time" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">End time
-                        <input class="field mt-1 w-full" name="endTime" type="time" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Valid from
-                        <input class="field mt-1 w-full" name="validFrom" type="date" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Valid until
-                        <input class="field mt-1 w-full" name="validUntil" type="date" required>
-                    </label>
-                    <button class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold sm:col-span-2" type="submit">Save weekly rule</button>
-                </form>
-                <form id="providerGenerateForm" class="mt-3 grid gap-3 sm:grid-cols-3">
-                    <label class="text-sm font-medium text-ink">From<input class="field mt-1 w-full" name="from" type="date" required></label>
-                    <label class="text-sm font-medium text-ink">To<input class="field mt-1 w-full" name="to" type="date" required></label>
-                    <button class="btn-soft self-end rounded-xl px-4 py-2 text-sm font-semibold" type="submit">Generate</button>
-                </form>
-                <div id="providerRecurrencesList" class="mt-3 space-y-2"></div>
-            </details>
-
-            <div class="mt-4 border-t border-ink/10 pt-4">
-                <h3 class="text-sm font-semibold text-ink">Unavailable / blocked dates</h3>
-                <form id="providerBlockedDateForm" class="mt-2 grid gap-2 sm:grid-cols-3">
-                    <input class="field w-full" name="blockedDate" type="date" required aria-label="Unavailable date">
-                    <input class="field w-full" name="reason" maxlength="255" placeholder="Reason (optional)" aria-label="Reason">
-                    <button class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" type="submit">Block date</button>
-                </form>
-                <div id="providerBlockedDatesList" class="mt-3 space-y-2"></div>
-            </div>
         </section>
 
-        <section class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerProfileTitle">
+        <section th:if="${page == 'availability-slots'}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerSlotsTitle">
+            <div class="mb-4 flex items-center justify-between gap-3"><h2 id="providerSlotsTitle" class="font-display text-2xl text-ink" th:text="#{provider.availability.slots}">My availability slots</h2><button id="refreshProviderSlots" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold" th:text="#{provider.availability.refresh}">Refresh</button></div>
+            <div id="providerSlotsList" class="space-y-2" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${page == 'availability-weekly'}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerWeeklyScheduleTitle">
+            <h2 id="providerWeeklyScheduleTitle" class="font-display text-2xl text-ink" th:text="#{provider.availability.weekly}">Weekly recurring schedule</h2>
+            <form id="providerRecurrenceForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.day}">Day of week</span>
+                        <select class="field mt-1 w-full" name="dayOfWeek" required>
+                            <option value="1" th:text="#{provider.availability.monday}">Monday</option><option value="2" th:text="#{provider.availability.tuesday}">Tuesday</option><option value="3" th:text="#{provider.availability.wednesday}">Wednesday</option>
+                            <option value="4" th:text="#{provider.availability.thursday}">Thursday</option><option value="5" th:text="#{provider.availability.friday}">Friday</option><option value="6" th:text="#{provider.availability.saturday}">Saturday</option><option value="7" th:text="#{provider.availability.sunday}">Sunday</option>
+                        </select>
+                    </label>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.capacity}">Capacity</span>
+                        <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startTime}">Start time</span>
+                        <input class="field mt-1 w-full" name="startTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.endTime}">End time</span>
+                        <input class="field mt-1 w-full" name="endTime" type="time" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.validFrom}">Valid from</span>
+                        <input class="field mt-1 w-full" name="validFrom" type="date" required>
+                    </label>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.validUntil}">Valid until</span>
+                        <input class="field mt-1 w-full" name="validUntil" type="date" required>
+                    </label>
+                    <button class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold sm:col-span-2" type="submit" th:text="#{provider.availability.saveSchedule}">Save schedule</button>
+                    <p data-operation-feedback class="hidden sm:col-span-2 rounded-xl border px-3 py-2 text-sm" role="status" aria-live="polite"></p>
+                </form>
+            <p class="mt-3 text-xs text-ink/60" th:text="#{provider.availability.recurrenceNote}">A recurring schedule is a saved weekly rule. It does not create bookable slots until you explicitly generate them.</p>
+            <form id="providerGenerateForm" class="mt-4 grid gap-3 rounded-2xl border border-ink/10 p-4 sm:grid-cols-3">
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.generateFrom}">Generate slots from</span><input class="field mt-1 w-full" name="from" type="date" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.generateThrough}">Through</span><input class="field mt-1 w-full" name="to" type="date" required></label>
+                <button class="btn-soft self-end rounded-xl px-4 py-2 text-sm font-semibold" type="submit" th:text="#{provider.availability.generate}">Create bookable slots</button>
+                <p data-operation-feedback class="hidden sm:col-span-3 rounded-xl border px-3 py-2 text-sm" role="status" aria-live="polite"></p>
+            </form>
+            <div id="providerRecurrencesList" class="mt-4 space-y-2" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${page == 'availability-blocked'}" class="glass rounded-[2rem] p-6 sm:p-7 xl:col-span-2" aria-labelledby="providerBlockedDatesTitle">
+            <h2 id="providerBlockedDatesTitle" class="font-display text-2xl text-ink" th:text="#{provider.availability.blocked}">Unavailable / blocked dates</h2>
+            <form id="providerBlockedDateForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startDate}">Select date</span><input class="field mt-1 w-full" name="blockedDate" type="date" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.reason}">Reason (optional)</span><input class="field mt-1 w-full" name="reason" maxlength="255"></label>
+                <button class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold sm:col-span-2" type="submit" th:text="#{provider.availability.blockDate}">Block date</button>
+                <p data-operation-feedback class="hidden sm:col-span-2 rounded-xl border px-3 py-2 text-sm" role="status" aria-live="polite"></p>
+            </form>
+            <h3 class="mt-5 text-sm font-semibold text-ink" th:text="#{provider.availability.blockedList}">My blocked dates</h3>
+            <div id="providerBlockedDatesList" class="mt-3 space-y-2" aria-live="polite"></div>
+        </section>
+
+        <section th:if="${page == 'profile'}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="providerProfileTitle">
             <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROFILE & POLICIES</p>
             <h2 id="providerProfileTitle" class="font-display mt-1 text-2xl text-ink">Professional profile</h2>
             <p class="mt-1 text-xs text-ink/55">Profile changes take effect immediately.</p>

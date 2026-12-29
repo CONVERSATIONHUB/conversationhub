@@ -104,7 +104,7 @@
                     </button>
                     <div id="profileMenuPanel" class="profile-menu-panel" hidden>
                         <a sec:authorize="hasRole('SEEKER')" class="profile-menu-link" th:href="@{/dashboard#my-profile}" data-nav-route="/dashboard" data-nav-hash="my-profile" th:text="#{seeker.nav.profile}">My profile</a>
-                        <a th:if="${ui != null and !ui.seeker and !ui.mainAdmin and ui.account}" class="profile-menu-link" th:href="@{/dashboard#workspace-account}" data-nav-route="/dashboard" data-nav-hash="workspace-account" th:text="#{dashboard.account}">Account details</a>
+                        <a th:if="${ui != null and !ui.mainAdmin and ui.account}" class="profile-menu-link" th:href="@{/dashboard/account}" data-nav-route="/dashboard/account" th:text="#{dashboard.account}">Account details</a>
                         <a th:if="${ui != null and ui.seeker}" class="profile-menu-link" th:href="@{/dashboard#account-settings}" data-nav-route="/dashboard" data-nav-hash="account-settings" th:text="#{seeker.nav.settings}">Account settings</a>
                         <a th:if="${ui != null and ui.mainAdmin}" class="profile-menu-link" th:href="@{/account/change-password}">Change password</a>
                         <form th:action="@{/logout}" method="post" class="profile-menu-logout">
@@ -228,13 +228,13 @@
         <nav class="app-sidebar-nav" th:attr="aria-label=#{workspace.nav.label}">
             <!-- Main Admin: platform-only aggregate navigation -->
             <th:block th:if="${ui != null and ui.mainAdmin}"
-                      th:with="navAdminOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/admin', 'icon': 'overview', 'show': true}} },
-                               navAdminManagement=${ {{'label': 'sidebar.nav.institutions', 'href': '/dashboard/admin/institutions', 'icon': 'institutions', 'show': true},
-                                   {'label': 'sidebar.nav.providers', 'href': '/dashboard/admin/providers', 'icon': 'providers', 'show': true}} },
-                               navAdminGovernance=${ {{'label': 'sidebar.nav.reports', 'href': '/dashboard/admin/reports', 'icon': 'reports', 'show': true},
-                                   {'label': 'sidebar.nav.auditLogs', 'href': '/dashboard/admin/audit-logs', 'icon': 'audit', 'show': true}} },
-                               navAdminSettings=${ {{'label': 'sidebar.nav.platformSettings', 'icon': 'settings', 'kind': 'disabled', 'show': true}} },
-                               navAdminAccount=${ {{'label': 'sidebar.nav.myAccountChangePassword', 'href': '/account/change-password', 'icon': 'account', 'show': true}} },
+                      th:with="navAdminOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/admin', 'route': '/dashboard/admin', 'icon': 'overview', 'show': true}} },
+                               navAdminManagement=${ {{'label': 'sidebar.nav.institutions', 'href': '/dashboard/admin/institutions', 'route': '/dashboard/admin/institutions', 'icon': 'institutions', 'show': true},
+                                   {'label': 'sidebar.nav.providers', 'href': '/dashboard/admin/providers', 'route': '/dashboard/admin/providers', 'icon': 'providers', 'show': true}} },
+                               navAdminGovernance=${ {{'label': 'sidebar.nav.reports', 'href': '/dashboard/admin/reports', 'route': '/dashboard/admin/reports', 'icon': 'reports', 'show': true},
+                                   {'label': 'sidebar.nav.auditLogs', 'href': '/dashboard/admin/audit-logs', 'route': '/dashboard/admin/audit-logs', 'icon': 'audit', 'show': true}} },
+                               navAdminSettings=${ {{'label': 'sidebar.nav.platformSettings', 'href': '/dashboard/admin/settings', 'route': '/dashboard/admin/settings', 'icon': 'settings', 'show': true}} },
+                               navAdminAccount=${ {{'label': 'sidebar.nav.myAccountChangePassword', 'href': '/account/change-password', 'route': '/account/change-password', 'icon': 'account', 'show': true}} },
                                sidebarGroups=${ {{'key': 'admin-overview', 'label': 'workspace.nav.overview', 'icon': 'overview', 'flat': true, 'items': navAdminOverview},
                                    {'key': 'admin-management', 'label': 'sidebar.group.platformManagement', 'icon': 'institutions', 'menuClass': 'admin-sidebar-menu', 'expanded': #strings.startsWith(currentPath, '/dashboard/admin/institutions') or #strings.startsWith(currentPath, '/dashboard/admin/providers'), 'items': navAdminManagement},
                                    {'key': 'admin-governance', 'label': 'sidebar.group.platformGovernance', 'icon': 'audit', 'menuClass': 'admin-sidebar-menu', 'expanded': #strings.startsWith(currentPath, '/dashboard/admin/reports') or #strings.startsWith(currentPath, '/dashboard/admin/audit-logs'), 'items': navAdminGovernance},
@@ -246,49 +246,28 @@
             <!-- Institution staff: permission-gated institution operations -->
             <th:block th:if="${ui != null and ui.institutionStaff}"
                       th:with="institutionOnOps=${#strings.startsWith(currentPath, '/dashboard/institution')},
-                               canSeePrimaryManager=${isPrimaryManager == true and institutionManagers != null and !#lists.isEmpty(institutionManagers)},
                                navInstOverview=${ {{'label': 'workspace.nav.overview', 'href': '/dashboard/institution', 'route': '/dashboard/institution', 'icon': 'overview', 'show': true}} },
-                               navInstProfile=${ {{'label': 'sidebar.nav.institutionProfile', 'href': '/dashboard/institution#institution-profile', 'op': 'profile', 'icon': 'institutions', 'show': ui.hasPermission('INSTITUTION_PROFILE_MANAGE')}} },
-                               navInstStaff=${ {{'label': 'sidebar.nav.staffList', 'href': '/dashboard/institution#institution-staff', 'op': 'staff', 'icon': 'staff', 'show': ui.hasPermission('STAFF_MANAGE')},
-                                   {'label': 'sidebar.nav.registerStaff', 'href': '/dashboard/institution#institution-staff', 'op': 'staff', 'focus': 'createStaffForm', 'icon': 'account', 'show': ui.hasPermission('STAFF_MANAGE')},
-                                   {'label': 'sidebar.nav.managers', 'href': '/dashboard/institution#institution-primary-manager', 'op': 'primary-manager', 'icon': 'account', 'show': canSeePrimaryManager}} },
-                               navInstRoles=${ {{'label': 'sidebar.nav.roles', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')},
-                                   {'label': 'sidebar.nav.createRole', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'focus': 'createRoleForm', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')},
-                                   {'label': 'sidebar.nav.assignPermissions', 'href': '/dashboard/institution#institution-roles', 'op': 'roles', 'focus': 'permissionChoices', 'icon': 'roles', 'show': ui.hasPermission('ROLE_MANAGE')}} },
-                               navInstProviders=${ {{'label': 'sidebar.nav.providerList', 'href': '/dashboard/institution#institution-providers', 'op': 'providers', 'icon': 'providers', 'show': ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')},
-                                   {'label': 'sidebar.nav.addProvider', 'href': '/dashboard/institution#institution-providers', 'op': 'providers', 'focus': 'createProviderForm', 'icon': 'providers', 'show': ui.hasPermission('PROVIDER_MANAGE')},
-                                   {'label': 'sidebar.nav.providerAssignments', 'href': '/dashboard#workspace-institution-providers', 'hash': 'workspace-institution-providers', 'icon': 'providers', 'show': ui.institutionProviders}} },
-                               navInstServices=${ {{'label': 'sidebar.nav.services', 'icon': 'services', 'kind': 'disabled', 'show': true}} },
-                               navInstSchedules=${ {{'label': 'sidebar.nav.schedulesAvailability', 'href': '/dashboard/institution#institution-schedules', 'op': 'schedules', 'icon': 'schedule', 'show': (ui.hasPermission('SCHEDULE_MANAGE_ALL') or ui.hasPermission('SCHEDULE_MANAGE_ASSIGNED')) and ui.institutionProviders}} },
-                               navInstAppointments=${ {{'label': 'sidebar.nav.appointments', 'href': '/dashboard/institution#institution-appointments', 'op': 'appointments', 'icon': 'appointments', 'show': ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL')}} },
-                               navInstReports=${ {{'label': 'sidebar.nav.reports', 'href': '/dashboard/institution#institution-reports', 'op': 'reports', 'icon': 'reports', 'show': ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')}} },
-                               navInstAudit=${ {{'label': 'sidebar.nav.auditLogs', 'href': '/dashboard/institution#institution-audit', 'op': 'audit', 'icon': 'audit', 'show': ui.hasPermission('AUDIT_VIEW')}} },
-                               navInstOperations=${ {{'key': 'inst-profile', 'label': 'sidebar.nav.institutionProfile', 'icon': 'institutions', 'flat': true, 'items': navInstProfile},
-                                   {'key': 'inst-staff', 'label': 'sidebar.nav.staffManagement', 'icon': 'staff', 'expanded': institutionOnOps, 'items': navInstStaff, 'show': ui.hasPermission('STAFF_MANAGE') or canSeePrimaryManager},
-                                   {'key': 'inst-roles', 'label': 'sidebar.nav.roleManagement', 'icon': 'roles', 'expanded': institutionOnOps, 'items': navInstRoles, 'show': ui.hasPermission('ROLE_MANAGE')},
-                                   {'key': 'inst-providers', 'label': 'sidebar.nav.institutionProviders', 'icon': 'providers', 'expanded': institutionOnOps, 'items': navInstProviders, 'show': ui.institutionProviders or ui.hasPermission('PROVIDER_MANAGE') or ui.hasPermission('PROVIDER_VERIFY')},
-                                   {'key': 'inst-services', 'flat': true, 'items': navInstServices},
-                                   {'key': 'inst-schedules', 'flat': true, 'items': navInstSchedules},
-                                   {'key': 'inst-appointments', 'flat': true, 'items': navInstAppointments},
-                                   {'key': 'inst-reports', 'flat': true, 'items': navInstReports},
-                                   {'key': 'inst-audit', 'flat': true, 'items': navInstAudit}} },
-                               navInstPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard#workspace-notifications', 'hash': 'workspace-notifications', 'icon': 'notifications', 'show': ui.account},
-                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#workspace-account', 'hash': 'workspace-account', 'icon': 'account', 'show': ui.account}} },
+                               navInstPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard/notifications', 'route': '/dashboard/notifications', 'icon': 'notifications', 'show': ui.account},
+                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard/account', 'route': '/dashboard/account', 'icon': 'account', 'show': ui.account}} },
                                sidebarGroups=${ {{'key': 'inst-overview', 'flat': true, 'items': navInstOverview},
-                                   {'key': 'institution-operations', 'label': 'sidebar.group.institutionOperations', 'icon': 'institutions', 'domId': 'institutionSidebarMenu', 'toggleId': 'institutionSidebarToggle', 'submenuId': 'institutionSidebarSubmenu', 'menuClass': 'institution-sidebar-menu', 'expanded': institutionOnOps, 'items': navInstOperations, 'show': ui.institutionManage or ui.institutionProviders or ui.hasPermission('BOOKING_VIEW') or ui.hasPermission('BOOKING_DECIDE') or ui.hasPermission('BOOKING_CANCEL') or ui.hasPermission('REPORT_VIEW') or ui.hasPermission('REPORT_EXPORT')},
+                                   {'key': 'institution-operations', 'label': 'sidebar.group.institutionOperations', 'icon': 'institutions', 'domId': 'institutionSidebarMenu', 'toggleId': 'institutionSidebarToggle', 'submenuId': 'institutionSidebarSubmenu', 'menuClass': 'institution-sidebar-menu', 'expanded': institutionOnOps, 'items': institutionSidebarItems, 'show': !#lists.isEmpty(institutionSidebarItems)},
                                    {'key': 'inst-personal', 'flat': true, 'items': navInstPersonal}} }">
                 <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
             </th:block>
 
             <!-- Independent Provider: own workspace only -->
             <th:block th:if="${ui != null and ui.ownProvider and ui.accountType == 'INDEPENDENT_PROVIDER'}"
-                      th:with="navProviderSections=${ {{'label': 'sidebar.nav.myAppointments', 'href': '/dashboard/provider', 'section': 'providerBookingsTitle', 'icon': 'appointments', 'show': true},
-                                   {'label': 'sidebar.nav.myProfessionalProfile', 'href': '/dashboard/provider', 'section': 'providerProfileTitle', 'icon': 'profile', 'show': true},
-                                   {'label': 'sidebar.nav.myServices', 'href': '/dashboard/provider', 'section': 'providerOfferingsTitle', 'icon': 'services', 'show': true},
-                                   {'label': 'sidebar.nav.availabilitySchedule', 'href': '/dashboard/provider', 'section': 'providerScheduleTitle', 'icon': 'schedule', 'show': true}} },
-                               navProviderPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard#workspace-notifications', 'hash': 'workspace-notifications', 'icon': 'notifications', 'show': true},
-                                   {'label': 'sidebar.nav.myReports', 'icon': 'reports', 'kind': 'disabled', 'show': true},
-                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#workspace-account', 'hash': 'workspace-account', 'icon': 'account', 'show': true}} },
+                      th:with="navProviderSections=${ {{'label': 'sidebar.nav.myAppointments', 'href': '/dashboard/provider/appointments', 'route': '/dashboard/provider/appointments', 'icon': 'appointments', 'show': true},
+                                   {'label': 'sidebar.nav.myProfessionalProfile', 'href': '/dashboard/provider/profile', 'route': '/dashboard/provider/profile', 'icon': 'profile', 'show': true},
+                                   {'label': 'sidebar.nav.myServices', 'href': '/dashboard/provider/services', 'route': '/dashboard/provider/services', 'icon': 'services', 'show': true},
+                                   {'key': 'provider-availability', 'label': 'sidebar.nav.availabilitySchedule', 'icon': 'schedule', 'expanded': #strings.startsWith(currentPath, '/dashboard/provider/availability'), 'items': {
+                                       {'label': 'provider.availability.create', 'href': '/dashboard/provider/availability/create', 'route': '/dashboard/provider/availability/create', 'icon': 'schedule', 'show': true},
+                                       {'label': 'provider.availability.slots', 'href': '/dashboard/provider/availability/slots', 'route': '/dashboard/provider/availability/slots', 'icon': 'schedule', 'show': true},
+                                       {'label': 'provider.availability.weekly', 'href': '/dashboard/provider/availability/weekly', 'route': '/dashboard/provider/availability/weekly', 'icon': 'schedule', 'show': true},
+                                       {'label': 'provider.availability.blocked', 'href': '/dashboard/provider/availability/blocked', 'route': '/dashboard/provider/availability/blocked', 'icon': 'schedule', 'show': true}}}} },
+                               navProviderPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard/notifications', 'route': '/dashboard/notifications', 'icon': 'notifications', 'show': true},
+                                   {'label': 'sidebar.nav.myReports', 'href': '/dashboard/provider/reports', 'route': '/dashboard/provider/reports', 'icon': 'reports', 'show': true},
+                                   {'label': 'sidebar.nav.myAccount', 'href': '/dashboard/account', 'route': '/dashboard/account', 'icon': 'account', 'show': true}} },
                                sidebarGroups=${ {{'key': 'provider-overview', 'flat': true, 'items': {{'label': 'workspace.nav.overview', 'href': '/dashboard/provider', 'route': '/dashboard/provider', 'icon': 'overview', 'show': true}}},
                                    {'key': 'provider-workspace', 'label': 'sidebar.group.providerWorkspace', 'icon': 'providers', 'expanded': true, 'items': navProviderSections},
                                    {'key': 'provider-personal', 'flat': true, 'items': navProviderPersonal}} }">
@@ -298,13 +277,13 @@
             <!-- Seeker: discovery and own appointments only -->
             <th:block th:if="${ui != null and ui.seeker}"
                       th:with="sidebarGroups=${ {{'key': 'seeker-navigation', 'flat': true, 'items': {
-                          {'label': 'workspace.nav.overview', 'href': '/dashboard#seeker-dashboard', 'hash': 'seeker-dashboard', 'icon': 'overview', 'show': true},
+                          {'label': 'workspace.nav.overview', 'href': '/dashboard', 'route': '/dashboard', 'icon': 'overview', 'show': true},
                           {'label': 'sidebar.nav.findServices', 'href': '/search', 'route': '/search', 'titleKey': 'workspace.nav.search', 'icon': 'services', 'show': true},
-                          {'label': 'sidebar.nav.findInstitutions', 'href': '/category/INSTITUTIONAL/institutions', 'route': '/category/INSTITUTIONAL/institutions', 'icon': 'institutions', 'show': true},
+                          {'label': 'sidebar.nav.findInstitutions', 'href': '/institutions', 'route': '/institutions', 'icon': 'institutions', 'show': true},
                           {'label': 'sidebar.nav.findProviders', 'href': '/providers', 'route': '/providers', 'icon': 'providers', 'show': true},
-                          {'label': 'seeker.nav.appointments', 'href': '/dashboard#my-appointments', 'hash': 'my-appointments', 'icon': 'appointments', 'show': true},
-                          {'label': 'dashboard.notifications', 'href': '/dashboard#my-notifications', 'hash': 'my-notifications', 'icon': 'notifications', 'show': true},
-                          {'label': 'sidebar.nav.myAccount', 'href': '/dashboard#account-settings', 'hash': 'account-settings', 'icon': 'account', 'show': true}
+                          {'label': 'seeker.nav.appointments', 'href': '/dashboard/appointments', 'route': '/dashboard/appointments', 'icon': 'appointments', 'show': true},
+                          {'label': 'dashboard.notifications', 'href': '/dashboard/notifications', 'route': '/dashboard/notifications', 'icon': 'notifications', 'show': true},
+                          {'label': 'sidebar.nav.myAccount', 'href': '/dashboard/account', 'route': '/dashboard/account', 'icon': 'account', 'show': true}
                       }}} }">
                 <th:block th:replace="~{:: sidebarRender(${sidebarGroups})}"></th:block>
             </th:block>
@@ -1101,6 +1080,7 @@
     }());
 </script>
 <script th:src="@{/js/seeker-navigation.js}" defer></script>
+<script th:src="@{/js/notification-center.js}" defer></script>
 </body>
 </html>
 

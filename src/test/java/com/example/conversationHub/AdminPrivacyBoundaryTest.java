@@ -242,7 +242,32 @@ class AdminPrivacyBoundaryTest {
                         .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(managerPage).contains(contactPhone, contactEmail, "Governance Only Institution");
+        assertThat(managerPage).contains("institutionOverviewTitle", "Governance Only Institution")
+                .doesNotContain(contactPhone, contactEmail, "institutionProfileForm");
+        String profilePage = mockMvc.perform(get("/dashboard/institution/profile")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(profilePage).contains(contactPhone, contactEmail, "institutionProfileForm");
+        mockMvc.perform(get("/dashboard/admin/settings")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void platformSettingsUsesItsOwnAdminOnlyPage() throws Exception {
+        String html = mockMvc.perform(get("/dashboard/admin/settings")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("adminDefaultLanguageForm", "/js/admin-settings.js")
+                .doesNotContain("adminDashboard", "institutionProfileForm", "providerWorkspace");
+
+        mockMvc.perform(get("/api/admin/settings/language")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.success").value(true));
     }
 
     @Test
@@ -272,7 +297,8 @@ class AdminPrivacyBoundaryTest {
         assertThat(activatedManager.isMustChangePassword()).isFalse();
         assertThat(passwordEncoder.matches(temporaryPassword, activatedManager.getPasswordHash())).isFalse();
         mockMvc.perform(get("/dashboard").with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
-                .andExpect(status().isOk());
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard/institution"));
         var managerMembership = membershipRepository
                 .findByInstitution_IdAndUser_Id(institutionId, manager.getId()).orElseThrow();
         assertThat(managerMembership.isActive()).isTrue();
@@ -439,8 +465,7 @@ class AdminPrivacyBoundaryTest {
     private Long createPendingIndependentProvider(String providerPhone, String providerEmail) {
         providerManagementService.registerIndependentProviderByAdmin(
                 new com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest(
-                        "Pending Provider", providerPhone, providerEmail, LanguageCode.EN,
-                        ServiceCategory.COUNSELLING_COMFORTING), ADMIN);
+                        "Pending Provider", providerPhone, providerEmail, LanguageCode.EN), ADMIN);
         var user = userRepository.findByPhone(providerPhone).orElseThrow();
         return providerRepository.findByUserId(user.getId()).orElseThrow().getId();
     }

@@ -64,7 +64,9 @@ public class MeController {
                                             @Valid @RequestBody ContactChangeRequest request) {
         AuthChallengeResponse challenge = profileService.requestContactChange(
                 authentication.getName(), request);
-        return ApiResponse.ok(message("auth.code_resent"), challenge);
+        return ApiResponse.ok(challenge.challengeId() == null
+                ? message("auth.contact_updated_unverified")
+                : message("auth.code_resent"), challenge);
     }
 
     @PostMapping("/contact/verify")

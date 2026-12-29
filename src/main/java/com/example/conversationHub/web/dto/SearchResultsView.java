@@ -5,8 +5,8 @@ import java.util.List;
 public record SearchResultsView(
         List<ServiceView> services,
         List<SearchProviderView> providers,
-        List<InstitutionView> institutions,
-        List<InstitutionView> institutionOptions,
+        List<PublicInstitutionView> institutions,
+        List<PublicInstitutionView> institutionOptions,
         int totalCount
 ) {
 }

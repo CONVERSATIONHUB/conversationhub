@@ -1,23 +1,36 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page(#{institutions.title} + ' - ' + #{app.name}, ~{::section})}">
 <section class="page-section">
-    <div class="mb-8 max-w-3xl"><div class="section-badge" th:text="${#messages.msg('search.category.' + (category.name() == 'INSTITUTIONAL' ? 'institutional' : category.name() == 'HEALTHCARE' ? 'healthcare' : category.name() == 'COUNSELLING_COMFORTING' ? 'counselling' : 'pastoral'))}">Category</div>
-        <h1 class="mt-4 font-display text-4xl text-ink" th:text="#{institutions.title}">Institutions offering this category</h1>
-        <p class="mt-3 text-ink/65" th:text="#{institutions.subtitle}">Approved institutions with verified providers listed for this service category.</p></div>
+    <div class="mb-8 max-w-3xl">
+        <h1 class="font-display text-4xl text-ink" th:text="#{institutions.title}">Find Institutions</h1>
+        <p class="mt-3 text-ink/65" th:text="#{institutions.subtitle}">Browse active institutions.</p>
+    </div>
+
+    <form class="surface-panel mb-6 flex flex-wrap items-end gap-4 rounded-2xl p-5" method="get" th:action="@{/institutions}">
+        <div class="search-filter-field min-w-56 flex-1">
+            <label for="institution-category" th:text="#{institutions.categoryFilter}">Service category</label>
+            <select id="institution-category" name="category">
+                <option value="" th:selected="${category == null}" th:text="#{institutions.allCategories}">All categories</option>
+                <option th:each="option : ${categories}" th:value="${option.name()}" th:selected="${category == option}"
+                        th:text="${#messages.msg('search.category.' + (option.name() == 'INSTITUTIONAL' ? 'institutional' : option.name() == 'HEALTHCARE' ? 'healthcare' : option.name() == 'COUNSELLING_COMFORTING' ? 'counselling' : 'pastoral'))}">Category</option>
+            </select>
+        </div>
+        <button class="btn-primary rounded-xl px-5 py-3 font-bold" type="submit" th:text="#{institutions.applyFilter}">Apply filter</button>
+        <a class="btn-soft rounded-xl px-5 py-3 font-semibold" th:if="${category != null}" th:href="@{/institutions}" th:text="#{institutions.clearFilter}">Clear filter</a>
+    </form>
+
     <div class="directory-card-grid" th:if="${!#lists.isEmpty(institutions)}">
         <article class="directory-card glass" th:each="item : ${institutions}">
-            <div class="provider-avatar" aria-hidden="true" th:text="${#strings.substring(item.name,0,1)}">I</div>
-            <h2 class="mt-4 font-semibold text-xl" th:text="${item.name}">Institution</h2>
-            <p class="mt-1 text-sm text-brand" th:text="${item.type}">Institution type</p>
+            <h2 class="font-semibold text-xl" th:text="${item.name}">Institution</h2>
+            <p class="mt-2 text-sm text-brand" th:text="${item.type}">Institution type</p>
             <p class="mt-2 text-sm text-ink/65" th:if="${item.location != null and !item.location.isBlank()}" th:text="${item.location}">Location</p>
-            <p class="mt-3 text-sm text-ink/65" th:text="#{institutions.selectToBrowse}">Select this institution to browse its services and providers.</p>
             <a class="btn-primary mt-auto inline-flex justify-center rounded-xl px-5 py-3 font-bold" th:href="@{'/institutions/' + ${item.id}}" th:text="#{institutions.view}">View Institution</a>
         </article>
     </div>
     <div class="surface-panel mt-4 rounded-2xl p-10 text-center" th:if="${#lists.isEmpty(institutions)}" role="status">
-        <h2 class="font-display text-2xl" th:text="#{institutions.empty.title}">No institutions listed for this category yet</h2>
-        <p class="mt-2 text-ink/65" th:text="#{institutions.empty.text}">Approved institutions with matching verified providers will appear here.</p>
-        <a class="btn-soft mt-5 inline-flex rounded-xl px-5 py-3 font-bold" th:href="@{/providers}" th:text="#{home.providers.viewAll}">View All Providers</a>
+        <h2 class="font-display text-2xl" th:text="#{institutions.empty.title}">No institutions found</h2>
+        <p class="mt-2 text-ink/65" th:text="#{institutions.empty.text}">Active institutions will appear here.</p>
+        <a class="btn-soft mt-5 inline-flex rounded-xl px-5 py-3 font-semibold" th:if="${category != null}" th:href="@{/institutions}" th:text="#{institutions.clearFilter}">Clear filter</a>
     </div>
 </section>
 </html>

@@ -1,39 +1,46 @@
 <!DOCTYPE html>
-<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page('Register Independent Provider - ' + #{app.name}, ~{::#adminRegInd})}">
+<html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/layout :: page('Create Independent Provider Account - ' + #{app.name}, ~{::#adminRegInd})}">
 <div id="adminRegInd">
   <section class="py-8 lg:py-10">
-    <div class="glass mx-auto max-w-3xl rounded-[2rem] p-6 sm:p-8">
+    <div class="glass mx-auto max-w-3xl rounded-[2rem] p-6 sm:p-8 lg:p-10">
       <div class="section-badge">MAIN ADMIN</div>
-      <h1 class="font-display mt-4 text-3xl text-ink">Create independent provider account</h1>
-      <p class="mt-2 text-sm text-ink/60">Create the provider's account. Their account becomes active immediately. They can complete their profile after signing in. Providers are responsible for the qualifications and permissions required for their services; Conversation Hub does not certify them.</p>
-      <div th:if="${error}" th:text="${error}" class="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert"></div>
-      <p class="mt-4 text-xs text-ink/55"><span class="font-semibold text-red-600">*</span> Required fields. Email is optional.</p>
-      <form th:action="@{/dashboard/admin/providers/independent/register}" method="post" class="mt-6 grid gap-4 sm:grid-cols-2">
+      <div class="mt-5 flex items-start gap-4">
+        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand/25 bg-brand/10 text-brand" aria-hidden="true">
+          <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm7 1v6m-3-3h6"/>
+          </svg>
+        </span>
+        <div>
+          <h1 class="font-display text-2xl font-bold text-ink sm:text-3xl">Create Independent Provider Account</h1>
+          <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink/60">Create the provider's account. Their account becomes active immediately.</p>
+        </div>
+      </div>
+      <div class="mt-7 border-t border-ink/10"></div>
+
+      <div th:if="${error}" th:text="${error}" class="mt-5 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert"></div>
+      <p class="mt-5 text-xs text-ink/60"><span class="font-semibold text-brand" aria-hidden="true">*</span> Required fields. Email is optional.</p>
+
+      <form th:action="@{/dashboard/admin/providers/independent/register}" method="post" class="mt-4 grid gap-x-5 gap-y-4 md:grid-cols-2">
         <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-        <label class="block text-sm font-medium text-ink">Full name <span class="text-red-600">*</span>
-          <input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="name" maxlength="150" autocomplete="name" required>
+        <label for="independentProviderName" class="block text-sm font-medium text-ink/70">Full name <span class="text-brand" aria-hidden="true">*</span>
+          <input id="independentProviderName" class="field mt-2" name="name" maxlength="150" autocomplete="name" required>
         </label>
-        <label class="block text-sm font-medium text-ink">Phone number <span class="text-red-600">*</span>
-          <input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="phone" type="tel" inputmode="tel" autocomplete="tel" pattern="[0-9+() -]{7,30}" maxlength="30" required>
+        <label for="independentProviderPhone" class="block text-sm font-medium text-ink/70">Phone number <span class="text-brand" aria-hidden="true">*</span>
+          <input id="independentProviderPhone" class="field mt-2" name="phone" type="tel" inputmode="tel" autocomplete="tel" pattern="[0-9+() -]{7,30}" maxlength="30" required>
         </label>
-        <label class="block text-sm font-medium text-ink">Email address <span class="font-normal text-ink/50">(optional)</span>
-          <input class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="email" type="email" maxlength="150" autocomplete="email">
+        <label for="independentProviderEmail" class="block text-sm font-medium text-ink/70">Email address <span class="text-xs font-normal text-ink/60">(optional)</span>
+          <input id="independentProviderEmail" class="field mt-2" name="email" type="email" maxlength="150" autocomplete="email">
         </label>
-        <label class="block text-sm font-medium text-ink">Preferred language <span class="text-red-600">*</span>
-          <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="languageCode" required>
-            <option value="EN">English</option><option value="SW">Swahili</option>
+        <label for="independentProviderLanguage" class="block text-sm font-medium text-ink/70">Preferred language <span class="text-brand" aria-hidden="true">*</span>
+          <select id="independentProviderLanguage" class="field mt-2" name="languageCode" required>
+            <option value="EN">English</option>
+            <option value="SW">Swahili</option>
           </select>
         </label>
-        <label class="block text-sm font-medium text-ink sm:col-span-2">Provider category <span class="text-red-600">*</span>
-          <select class="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2" name="category" required>
-            <option value="COUNSELLING_COMFORTING">Counselling and comforting</option>
-            <option value="PASTORAL">Pastoral care</option>
-          </select>
-        </label>
-        <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70 sm:col-span-2" th:text="#{admin.registration.manualDelivery}">SMS and email delivery are not integrated. Share the temporary credentials manually and securely.</p>
-        <div class="mt-2 flex flex-wrap gap-3 sm:col-span-2">
-          <button class="btn-primary rounded-xl px-5 py-3 font-semibold" type="submit">Create provider account</button>
-          <a th:href="@{/dashboard/admin/providers}" class="btn-soft rounded-xl px-5 py-3 font-semibold">Cancel</a>
+
+        <div class="mt-3 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end md:col-span-2">
+          <a th:href="@{/dashboard/admin/providers}" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-brand/40 bg-transparent px-5 py-3 font-semibold text-brand transition hover:bg-brand/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Cancel</a>
+          <button class="btn-primary min-h-12 rounded-xl px-5 py-3 font-semibold" type="submit">Create Provider Account</button>
         </div>
       </form>
     </div>

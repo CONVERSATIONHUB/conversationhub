@@ -3,6 +3,7 @@ package com.example.conversationHub.web.controller;
 import com.example.conversationHub.service.PublicCatalogService;
 import com.example.conversationHub.web.dto.ApiResponse;
 import com.example.conversationHub.web.dto.ProviderFilter;
+import com.example.conversationHub.domain.enums.ServiceCategory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,8 +32,8 @@ public class PublicController {
     }
 
     @GetMapping("/institutions")
-    public ApiResponse institutions() {
-        return ApiResponse.ok("Approved institutions retrieved", catalogService.listApprovedInstitutions());
+    public ApiResponse institutions(@RequestParam(required = false) ServiceCategory category) {
+        return ApiResponse.ok("Public institutions retrieved", catalogService.listPublicInstitutions(category));
     }
 
     @GetMapping("/providers")

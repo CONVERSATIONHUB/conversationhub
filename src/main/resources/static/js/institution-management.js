@@ -1,6 +1,8 @@
 (() => {
     const root = document.getElementById('institutionOperations');
     if (!root) return;
+    const byId = id => root.querySelector(`#${id}`);
+    const page = root.dataset.page || 'overview';
 
     const operationSections = [...root.querySelectorAll('[data-institution-operation]')];
     const operationLinks = [...document.querySelectorAll('[data-institution-operation-link]')];
@@ -60,12 +62,12 @@
     const canViewBookings = root.dataset.canViewBookings === 'true';
     const canDecideBookings = root.dataset.canDecideBookings === 'true';
     const canCancelBookings = root.dataset.canCancelBookings === 'true';
-    const feedback = document.getElementById('institutionOpsFeedback');
+    const feedback = byId('institutionOpsFeedback');
     const state = { roles: [], assignableRoles: [], permissions: [], providers: [] };
     let staffMembers = [];
     let staffLoaded = false;
     const staffText = key => root.dataset[`staff${key.charAt(0).toUpperCase()}${key.slice(1)}`] || '';
-    let operationPending = false;
+    const pendingOperations = new WeakSet();
     const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
     const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
 
@@ -85,11 +87,11 @@
         }`;
     };
 
-    const staffCredentialDialog = document.getElementById('staffCredentialDialog');
-    const staffCredentialName = document.getElementById('staffCredentialName');
-    const staffCredentialLogin = document.getElementById('staffCredentialLogin');
-    const staffCredentialPassword = document.getElementById('staffCredentialPassword');
-    const staffCredentialFeedback = document.getElementById('staffCredentialFeedback');
+    const staffCredentialDialog = byId('staffCredentialDialog');
+    const staffCredentialName = byId('staffCredentialName');
+    const staffCredentialLogin = byId('staffCredentialLogin');
+    const staffCredentialPassword = byId('staffCredentialPassword');
+    const staffCredentialFeedback = byId('staffCredentialFeedback');
     let staffCredentialText = '';
 
     const clearStaffCredentials = () => {
@@ -177,12 +179,15 @@
         return result?.data;
     };
 
-    const withFeedback = async (action, successMessage) => {
-        if (operationPending) return;
-        operationPending = true;
-        root.setAttribute('aria-busy', 'true');
-        const controls = [...root.querySelectorAll('button, input, select, textarea')]
-            .map(control => ({ control, wasDisabled: control.disabled }));
+    const withFeedback = async (action, successMessage, owner = null) => {
+        if (owner && pendingOperations.has(owner)) return;
+        if (owner) pendingOperations.add(owner);
+        if (owner) owner.setAttribute('aria-busy', 'true');
+        const controls = owner
+            ? [...(owner.matches('button, input, select, textarea') ? [owner] : []),
+                ...owner.querySelectorAll('button, input, select, textarea')]
+                .map(control => ({ control, wasDisabled: control.disabled }))
+            : [];
         controls.forEach(({ control }) => { control.disabled = true; });
         showMessage('Working…', false);
         try {
@@ -192,8 +197,10 @@
             showMessage(error.message || 'The operation could not be completed.', true);
         } finally {
             controls.forEach(({ control, wasDisabled }) => { control.disabled = wasDisabled; });
-            root.removeAttribute('aria-busy');
-            operationPending = false;
+            if (owner) {
+                owner.removeAttribute('aria-busy');
+                pendingOperations.delete(owner);
+            }
         }
     };
 
@@ -202,7 +209,7 @@
     const loadPermissions = async () => {
         if (!canManageRoles) return;
         state.permissions = await request(`${apiRoot}/permissions`) || [];
-        const choices = document.getElementById('permissionChoices');
+        const choices = byId('permissionChoices');
         choices.replaceChildren();
         state.permissions.forEach(permission => {
             const label = element('label', 'flex gap-2 rounded-xl border border-ink/10 bg-cream/60 p-3 text-sm text-ink');
@@ -226,7 +233,7 @@
     const loadAssignableRoles = async () => {
         if (!canManageStaff) return;
         state.assignableRoles = await request(`${apiRoot}/roles/assignable`) || [];
-        const roleSelect = document.getElementById('newStaffRole');
+        const roleSelect = byId('newStaffRole');
         if (roleSelect) {
             const current = roleSelect.value;
             roleSelect.replaceChildren(new Option('Default Officer', ''));
@@ -240,7 +247,7 @@
     };
 
     const syncProviderSelects = (providers) => {
-        const optionTemplate = document.getElementById('institutionProviderOptions');
+        const optionTemplate = byId('institutionProviderOptions');
         if (optionTemplate) {
             const fragment = document.createDocumentFragment();
             providers.forEach(provider => {
@@ -249,7 +256,7 @@
             });
             optionTemplate.content.replaceChildren(fragment);
         }
-        const scheduleSelect = document.getElementById('scheduleProvider');
+        const scheduleSelect = byId('scheduleProvider');
         if (scheduleSelect) {
             const current = scheduleSelect.value;
             scheduleSelect.replaceChildren(new Option('Choose provider', ''));
@@ -274,7 +281,7 @@
     };
 
     const loadProviders = async () => {
-        const list = document.getElementById('providerList');
+        const list = byId('providerList');
         if (!canViewProviders && !canManageProviders) return;
         if (!list) return;
         list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading institutional providers…'));
@@ -332,12 +339,12 @@
                     if (provider.active) {
                         card.append(actionButton('Deactivate provider',
                             'mt-3 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50',
-                            () => {
+                            button => {
                                 if (!window.confirm(`Deactivate ${provider.name}? The provider will stop appearing for new appointments. Existing appointment and verification history will be retained.`)) return;
                                 withFeedback(async () => {
                                     await request(`/api/providers/${provider.id}/deactivate`, 'POST');
                                     await loadProviders();
-                                }, 'Provider deactivated. Historical appointments were retained.');
+                                }, 'Provider deactivated. Historical appointments were retained.', button);
                             }));
                     }
                 }
@@ -364,7 +371,7 @@
             const value = provider[name] ?? '';
             if (tag === 'select') {
                 const templateId = name === 'serviceId' ? 'institutionalServiceOptions' : 'serviceModeOptions';
-                const template = document.getElementById(templateId);
+                const template = byId(templateId);
                 if (template) template.content.querySelectorAll('option').forEach(option => input.append(option.cloneNode(true)));
                 if (name === 'serviceId' && ![...input.options].some(option => option.value === String(value))) {
                     input.add(new Option(`${summary.serviceType || 'Current service'} (current)`, String(value)));
@@ -423,7 +430,7 @@
                 }
             });
             if (!Object.keys(payload).length) return showMessage('No provider changes to save.', false);
-            withFeedback(() => saveProvider(payload), 'Provider updated. Verified profile changes wait for re-verification.');
+            withFeedback(() => saveProvider(payload), 'Provider updated. Verified profile changes wait for re-verification.', form);
         });
         return form;
     };
@@ -471,14 +478,14 @@
                 }
                 await Promise.all([loadRoles(), loadAssignableRoles()]);
                 await renderStaff();
-            }, 'Role changes saved.');
+            }, 'Role changes saved.', form);
         });
         details.append(form);
         return details;
     };
 
     const renderRoles = () => {
-        const list = document.getElementById('roleList');
+        const list = byId('roleList');
         if (!list) return;
         list.replaceChildren();
         state.roles.forEach(role => {
@@ -498,7 +505,7 @@
                 await request(`${apiRoot}/roles/${role.id}/active`, 'PATCH', { active: !role.active });
                 await Promise.all([loadRoles(), loadAssignableRoles()]);
                 await renderStaff();
-            }, 'Role status updated.'));
+            }, 'Role status updated.', toggle));
             actions.append(toggle);
             if (!role.protectedRole) {
                 const remove = element('button', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50', 'Delete');
@@ -509,7 +516,7 @@
                         await request(`${apiRoot}/roles/${role.id}`, 'DELETE');
                         await Promise.all([loadRoles(), loadAssignableRoles()]);
                         await renderStaff();
-                    }, 'Role deleted.');
+                    }, 'Role deleted.', remove);
                 });
                 actions.append(remove);
             }
@@ -522,7 +529,7 @@
     };
 
     const renderStaffList = () => {
-        const list = document.getElementById('staffList');
+        const list = byId('staffList');
         if (!list || !staffLoaded) return;
         list.replaceChildren();
         if (!staffMembers.length) {
@@ -531,8 +538,8 @@
             return;
         }
 
-        const query = document.getElementById('staffSearch')?.value.trim().toLocaleLowerCase() || '';
-        const status = document.getElementById('staffStatusFilter')?.value || 'all';
+        const query = byId('staffSearch')?.value.trim().toLocaleLowerCase() || '';
+        const status = byId('staffStatusFilter')?.value || 'all';
         const visibleStaff = staffMembers.filter(staff => {
             const matchesStatus = status === 'all' || (status === 'active' ? staff.active : !staff.active);
             const searchable = [staff.name, staff.email, staff.phone]
@@ -559,16 +566,16 @@
             const actions = element('div', 'flex flex-wrap gap-2');
             if (!staff.verified && staff.active) {
                 actions.append(actionButton(staffText('verifyAction'), 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                    () => staffAction(staff.id, 'verify', staffText('verifySuccess'))));
+                    button => staffAction(staff.id, 'verify', staffText('verifySuccess'), button)));
                 actions.append(actionButton(staffText('rejectAction'), 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                    () => staffAction(staff.id, 'reject', staffText('rejectSuccess'))));
+                    button => staffAction(staff.id, 'reject', staffText('rejectSuccess'), button)));
             }
             if (staff.active && !isPrimaryManager) {
                 actions.append(actionButton(staffText('removeAction'), 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                    () => {
+                    button => {
                         const confirmation = staffText('removeConfirm').replace('{name}', staff.name);
                         if (window.confirm(confirmation)) {
-                            staffAction(staff.id, 'remove', staffText('removeSuccess'));
+                            staffAction(staff.id, 'remove', staffText('removeSuccess'), button);
                         }
                     }));
             }
@@ -622,12 +629,12 @@
                     withFeedback(async () => {
                         await request(`${apiRoot}/staff/${staff.id}/role`, 'PUT', { roleId: Number(select.value) });
                         await renderStaff();
-                    }, staffText('roleSuccess')).then(() => document.getElementById('refreshStaff')?.focus());
+                    }, staffText('roleSuccess'), roleForm).then(() => byId('refreshStaff')?.focus());
                 });
                 card.append(roleForm);
             }
 
-            const providerTemplate = document.getElementById('institutionProviderOptions');
+            const providerTemplate = byId('institutionProviderOptions');
             if (providerTemplate && providerTemplate.content.querySelector('option')) {
                 const providerForm = element('form', 'mt-3 space-y-2 border-t border-ink/10 pt-3');
                 const providerLabel = element('label', 'block text-xs font-medium text-ink/70', staffText('providerScope'));
@@ -650,7 +657,7 @@
                         const providerIds = [...select.selectedOptions].map(option => Number(option.value));
                         await request(`${apiRoot}/staff/${staff.id}/providers`, 'PUT', { providerIds });
                         await renderStaff();
-                    }, staffText('providerSuccess')).then(() => document.getElementById('refreshStaff')?.focus());
+                    }, staffText('providerSuccess'), providerForm).then(() => byId('refreshStaff')?.focus());
                 });
                 card.append(providerForm);
             }
@@ -660,7 +667,7 @@
     };
 
     const renderStaff = async () => {
-        const list = document.getElementById('staffList');
+        const list = byId('staffList');
         if (!canManageStaff || !list) return;
         staffLoaded = false;
         list.setAttribute('aria-busy', 'true');
@@ -680,22 +687,22 @@
     const actionButton = (text, className, action) => {
         const button = element('button', className, text);
         button.type = 'button';
-        button.addEventListener('click', action);
+        button.addEventListener('click', () => action(button));
         return button;
     };
 
-    const staffAction = async (userId, operation, successMessage) => {
+    const staffAction = async (userId, operation, successMessage, owner) => {
         await withFeedback(async () => {
             await request(`${apiRoot}/staff/${userId}/${operation}`, 'POST');
             await renderStaff();
-        }, successMessage);
-        document.getElementById('refreshStaff')?.focus();
+        }, successMessage, owner);
+        byId('refreshStaff')?.focus();
     };
 
     const loadSchedules = async () => {
-        const providerId = document.getElementById('scheduleProvider')?.value;
-        const list = document.getElementById('scheduleList');
-        const blockedDatesList = document.getElementById('blockedDatesList');
+        const providerId = byId('scheduleProvider')?.value;
+        const list = byId('scheduleList');
+        const blockedDatesList = byId('blockedDatesList');
         if (!providerId || !list) {
             if (list) list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view its schedule.'));
             if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view unavailable dates.'));
@@ -770,17 +777,17 @@
                                 capacity: Number(capacity.value), blocked: blocked.checked
                             });
                             await loadSchedules();
-                        }, 'Availability updated.');
+                        }, 'Availability updated.', form);
                     });
                     details.append(form);
                     card.append(details);
                 }));
                 const toggle = actionButton(slot.blocked ? 'Unblock' : 'Block',
                     'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
-                    () => withFeedback(async () => {
+                    button => withFeedback(async () => {
                         await request(`/api/providers/${providerId}/availability/${slot.id}/block`, 'PATCH', { blocked: !slot.blocked });
                         await loadSchedules();
-                    }, 'Availability updated.'));
+                    }, 'Availability updated.', button));
                 actions.append(toggle);
                 card.append(actions);
                 list.append(card);
@@ -790,10 +797,10 @@
                 card.append(element('p', 'text-sm text-ink/75',
                     `Weekly · day ${rule.dayOfWeek} · ${rule.startTime}–${rule.endTime} · ${rule.validFrom} to ${rule.validUntil}`));
                 card.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                    () => withFeedback(async () => {
+                    button => withFeedback(async () => {
                         await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}`, 'DELETE');
                         await loadSchedules();
-                    }, 'Recurring schedule removed.')));
+                    }, 'Recurring schedule removed.', button)));
                 list.append(card);
             });
             if (!(slots || []).length && !(recurrences || []).length) {
@@ -805,10 +812,10 @@
                     const row = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 bg-cream/60 p-3');
                     row.append(element('p', 'text-sm text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
                     row.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                        () => withFeedback(async () => {
+                        button => withFeedback(async () => {
                             await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
                             await loadSchedules();
-                        }, 'Unavailable date removed.')));
+                        }, 'Unavailable date removed.', button)));
                     blockedDatesList.append(row);
                 });
                 if (!(blockedDates || []).length) blockedDatesList.append(element('p', 'py-3 text-sm text-ink/55', 'No unavailable dates are set for this provider.'));
@@ -820,7 +827,7 @@
     };
 
     const loadBookings = async () => {
-        const list = document.getElementById('institutionBookings');
+        const list = byId('institutionBookings');
         if ((!canViewBookings && !canDecideBookings && !canCancelBookings) || !list) return;
         list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading appointments…'));
         try {
@@ -847,26 +854,26 @@
                 const mayCancel = actionOnly ? booking.canCancel : canCancelBookings;
                 if (booking.status === 'PENDING' && mayDecide) {
                     actions.append(actionButton('Approve', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => bookingAction(booking.id, 'approve', 'Appointment approved.')));
+                        button => bookingAction(booking.id, 'approve', 'Appointment approved.', {}, button)));
                     actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => bookingAction(booking.id, 'reject', 'Appointment rejected.')));
+                        button => bookingAction(booking.id, 'reject', 'Appointment rejected.', {}, button)));
                 }
                 if (booking.status === 'CONFIRMED' && mayDecide) {
                     actions.append(actionButton('Complete', 'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => bookingAction(booking.id, 'complete', 'Appointment marked complete.')));
+                        button => bookingAction(booking.id, 'complete', 'Appointment marked complete.', {}, button)));
                     actions.append(actionButton('Mark no-show', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => bookingAction(booking.id, 'no-show', 'Appointment marked as no-show.')));
+                        button => bookingAction(booking.id, 'no-show', 'Appointment marked as no-show.', {}, button)));
                 }
                 if (booking.status === 'CONFIRMED' && mayCancel) {
                     actions.append(actionButton('Cancel', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                        () => {
+                        button => {
                             const reason = window.prompt('Reason for cancellation (required):');
                             if (reason === null) return;
                             if (!reason.trim()) {
                                 showMessage('A cancellation reason is required.', true);
                                 return;
                             }
-                            bookingAction(booking.id, 'cancel-by-staff', 'Appointment cancelled.', { reason: reason.trim() });
+                            bookingAction(booking.id, 'cancel-by-staff', 'Appointment cancelled.', { reason: reason.trim() }, button);
                         }));
                 }
                 card.append(actions);
@@ -879,7 +886,7 @@
     };
 
     const loadReschedules = async () => {
-        const list = document.getElementById('rescheduleRequests');
+        const list = byId('rescheduleRequests');
         if (!canCancelBookings || !list) return;
         list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading reschedule requests…'));
         try {
@@ -895,9 +902,9 @@
                 card.append(details);
                 const actions = element('div', 'flex gap-2');
                 actions.append(actionButton('Approve', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                    () => rescheduleAction(reschedule.id, 'approve')));
+                    button => rescheduleAction(reschedule.id, 'approve', button)));
                 actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                    () => rescheduleAction(reschedule.id, 'reject')));
+                    button => rescheduleAction(reschedule.id, 'reject', button)));
                 card.append(actions);
                 list.append(card);
             });
@@ -908,7 +915,7 @@
     };
 
     const loadInstitutionAudit = async () => {
-        const list = document.getElementById('institutionAuditList');
+        const list = byId('institutionAuditList');
         if (!list) return;
         try {
             const records = await request(`${apiRoot}/audit-logs`) || [];
@@ -930,19 +937,20 @@
         }
     };
 
-    const rescheduleAction = (requestId, action) => withFeedback(async () => {
+    const rescheduleAction = (requestId, action, owner) => withFeedback(async () => {
         await request(`/api/bookings/reschedules/${requestId}/${action}`, 'POST', {});
         await Promise.all([loadReschedules(), loadBookings()]);
-    }, action === 'approve' ? 'Reschedule approved.' : 'Reschedule rejected.');
+    }, action === 'approve' ? 'Reschedule approved.' : 'Reschedule rejected.', owner);
 
-    const bookingAction = (bookingId, action, successMessage, body = {}) => withFeedback(async () => {
+    const bookingAction = (bookingId, action, successMessage, body = {}, owner = null) => withFeedback(async () => {
         await request(`/api/bookings/${bookingId}/${action}`, 'POST', body);
         await loadBookings();
-    }, successMessage);
+    }, successMessage, owner);
 
-    document.getElementById('institutionProfileForm')?.addEventListener('submit', event => {
+    byId('institutionProfileForm')?.addEventListener('submit', event => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
+        const formElement = event.currentTarget;
+        const form = new FormData(formElement);
         const name = emptyToNull(form.get('name'));
         withFeedback(async () => {
             await request(`${apiRoot}`, 'PUT', {
@@ -953,12 +961,12 @@
                 contactEmail: emptyToNull(form.get('contactEmail')),
                 contactAddress: emptyToNull(form.get('contactAddress'))
             });
-            const heading = document.getElementById('institutionNameHeading');
+            const heading = byId('institutionNameHeading');
             if (heading && name) heading.textContent = name;
-        }, 'Institution profile updated.');
+        }, 'Institution profile updated.', formElement);
     });
 
-    document.getElementById('createProviderForm')?.addEventListener('submit', event => {
+    byId('createProviderForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
@@ -980,41 +988,29 @@
             const details = formElement.closest('details');
             if (details) details.open = false;
             await Promise.all([loadProviders(), renderStaff(), loadSchedules()]);
-        }, 'Institutional provider record created and active.');
+        }, 'Institutional provider record created and active.', formElement);
     });
 
-    document.getElementById('createStaffForm')?.addEventListener('submit', event => {
+    byId('createStaffForm')?.addEventListener('submit', event => {
         event.preventDefault();
-        if (operationPending) return;
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
         const roleId = form.get('roleId');
-        operationPending = true;
-        root.setAttribute('aria-busy', 'true');
-        const controls = [...root.querySelectorAll('button, input, select, textarea')]
-            .map(control => ({ control, wasDisabled: control.disabled }));
-        controls.forEach(({ control }) => { control.disabled = true; });
-        showMessage(staffText('working'), false);
-        request(`${apiRoot}/staff`, 'POST', {
+        withFeedback(async () => {
+            const registration = await request(`${apiRoot}/staff`, 'POST', {
                 name: form.get('name'),
                 phone: form.get('phone'),
                 email: form.get('email') || null,
                 languageCode: form.get('languageCode'),
                 roleId: roleId ? Number(roleId) : null
-            }).then(async registration => {
+            });
             formElement.reset();
             await renderStaff();
             showStaffCredentials(registration);
-        }).catch(error => {
-            showMessage(error.message || staffText('loadError'), true);
-        }).finally(() => {
-            controls.forEach(({ control, wasDisabled }) => { control.disabled = wasDisabled; });
-            operationPending = false;
-            root.removeAttribute('aria-busy');
-        });
+        }, staffText('created'), formElement);
     });
 
-    document.getElementById('createRoleForm')?.addEventListener('submit', event => {
+    byId('createRoleForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
         const form = new FormData(formElement);
@@ -1029,13 +1025,13 @@
             formElement.reset();
             await Promise.all([loadRoles(), loadAssignableRoles()]);
             await renderStaff();
-        }, 'Institution role created.');
+        }, 'Institution role created.', formElement);
     });
 
-    document.getElementById('createSlotForm')?.addEventListener('submit', event => {
+    byId('createSlotForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
-        const providerId = document.getElementById('scheduleProvider').value;
+        const providerId = byId('scheduleProvider').value;
         const form = new FormData(formElement);
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/availability`, 'POST', {
@@ -1046,13 +1042,13 @@
             });
             formElement.reset();
             await loadSchedules();
-        }, 'Availability added.');
+        }, 'Availability added.', formElement);
     });
 
-    document.getElementById('blockedDateForm')?.addEventListener('submit', event => {
+    byId('blockedDateForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
-        const providerId = document.getElementById('scheduleProvider')?.value;
+        const providerId = byId('scheduleProvider')?.value;
         if (!providerId) return showMessage('Choose a provider first.', true);
         if (!formElement.reportValidity()) return;
         const form = new FormData(formElement);
@@ -1070,13 +1066,13 @@
             });
             formElement.reset();
             await loadSchedules();
-        }, 'Unavailable date added.');
+        }, 'Unavailable date added.', formElement);
     });
 
-    document.getElementById('createRecurrenceForm')?.addEventListener('submit', event => {
+    byId('createRecurrenceForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formElement = event.currentTarget;
-        const providerId = document.getElementById('scheduleProvider').value;
+        const providerId = byId('scheduleProvider').value;
         if (!providerId) return showMessage('Choose a provider first.', true);
         const form = new FormData(formElement);
         withFeedback(async () => {
@@ -1090,49 +1086,62 @@
             });
             formElement.reset();
             await loadSchedules();
-        }, 'Recurring schedule saved.');
+        }, 'Recurring schedule saved.', formElement);
     });
 
-    document.getElementById('generateRecurrenceForm')?.addEventListener('submit', event => {
+    byId('generateRecurrenceForm')?.addEventListener('submit', event => {
         event.preventDefault();
-        const providerId = document.getElementById('scheduleProvider').value;
+        const providerId = byId('scheduleProvider').value;
         if (!providerId) return showMessage('Choose a provider first.', true);
-        const form = new FormData(event.currentTarget);
+        const formElement = event.currentTarget;
+        const form = new FormData(formElement);
         const query = new URLSearchParams({ from: form.get('from'), to: form.get('to') });
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/availability/recurrences/generate?${query}`, 'POST');
             await loadSchedules();
-        }, 'Slots generated from recurring schedules.');
+        }, 'Slots generated from recurring schedules.', formElement);
     });
 
-    const blockedDateInput = document.querySelector('#blockedDateForm [name="blockedDate"]');
+    const blockedDateInput = root.querySelector('#blockedDateForm [name="blockedDate"]');
     if (blockedDateInput) {
         blockedDateInput.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
-    document.getElementById('scheduleProvider')?.addEventListener('change', loadSchedules);
-    document.getElementById('refreshSchedules')?.addEventListener('click', loadSchedules);
-    document.getElementById('refreshProviders')?.addEventListener('click', loadProviders);
-    document.getElementById('refreshStaff')?.addEventListener('click', renderStaff);
-    document.getElementById('staffSearch')?.addEventListener('input', renderStaffList);
-    document.getElementById('staffStatusFilter')?.addEventListener('change', renderStaffList);
-    document.getElementById('refreshRoles')?.addEventListener('click', () =>
+    byId('scheduleProvider')?.addEventListener('change', loadSchedules);
+    byId('refreshSchedules')?.addEventListener('click', loadSchedules);
+    byId('refreshProviders')?.addEventListener('click', loadProviders);
+    byId('refreshStaff')?.addEventListener('click', renderStaff);
+    byId('staffSearch')?.addEventListener('input', renderStaffList);
+    byId('staffStatusFilter')?.addEventListener('change', renderStaffList);
+    byId('refreshRoles')?.addEventListener('click', event =>
         withFeedback(async () => {
             await Promise.all([loadRoles(), loadAssignableRoles()]);
             await renderStaff();
-        }, 'Roles refreshed.'));
-    document.getElementById('refreshBookings')?.addEventListener('click', () =>
-        withFeedback(() => Promise.all([loadBookings(), loadReschedules()]), 'Appointments refreshed.'));
-    document.getElementById('refreshInstitutionAudit')?.addEventListener('click', loadInstitutionAudit);
+        }, 'Roles refreshed.', event.currentTarget));
+    byId('refreshBookings')?.addEventListener('click', event =>
+        withFeedback(() => Promise.all([loadBookings(), loadReschedules()]), 'Appointments refreshed.', event.currentTarget));
+    byId('refreshInstitutionAudit')?.addEventListener('click', loadInstitutionAudit);
 
     (async () => {
         try {
-            await loadPermissions();
-            await Promise.all([loadRoles(), loadAssignableRoles(), loadProviders()]);
-            await Promise.all([renderStaff(), loadSchedules(), loadBookings(),
-                loadReschedules(), loadInstitutionAudit()]);
+            if (page === 'staff') {
+                await Promise.all([loadRoles(), loadProviders()]);
+                await renderStaff();
+            } else if (page === 'roles') {
+                await loadPermissions();
+                await Promise.all([loadRoles(), loadAssignableRoles(), loadProviders()]);
+                await renderStaff();
+            } else if (page === 'providers') {
+                await loadProviders();
+            } else if (page === 'schedules') {
+                await Promise.all([loadProviders(), loadSchedules()]);
+            } else if (page === 'appointments') {
+                await Promise.all([loadBookings(), loadReschedules()]);
+            } else if (page === 'audit') {
+                await loadInstitutionAudit();
+            }
         } catch (error) {
             showMessage(error.message || 'Institution operations could not be loaded.', true);
-            const staffList = document.getElementById('staffList');
+            const staffList = byId('staffList');
             if (staffList?.getAttribute('aria-busy') === 'true') {
                 staffList.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', staffText('loadError')));
                 staffList.setAttribute('aria-busy', 'false');

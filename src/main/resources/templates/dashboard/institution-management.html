@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{fragments/layout :: page('Institution operations - ' + #{app.name}, ~{::#institutionOperations})}">
+      th:replace="~{fragments/layout :: page(${#messages.msg('institution.page.' + page + '.title') + ' - ' + #messages.msg('app.name')}, ~{::#institutionOperations})}">
 <main id="institutionOperations" class="workspace-main py-8 lg:py-10"
       th:attr="data-institution-id=${institutionId},
                data-is-primary-manager=${isPrimaryManager},
+               data-page=${page},
                data-staff-loading=#{institution.staff.loading},
                data-staff-empty=#{institution.staff.empty},
                data-staff-no-results=#{institution.staff.noResults},
@@ -59,17 +60,17 @@
                data-can-cancel-bookings=${canCancelBookings}">
     <header class="glass flex flex-col gap-5 rounded-[2rem] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
         <div>
-            <p class="section-badge" th:text="#{institution.overview.badge}">INSTITUTION WORKSPACE</p>
-            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="#{institution.overview.workspace}">Institution workspace</h1>
+            <p class="section-badge" th:text="${#messages.msg('institution.page.' + page + '.badge')}">INSTITUTION WORKSPACE</p>
+            <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl" th:text="${#messages.msg('institution.page.' + page + '.title')}">Institution workspace</h1>
             <p id="institutionNameHeading" class="mt-2 text-ink/60" th:text="${institutionName}">Institution</p>
             <p class="mt-2 max-w-2xl text-sm text-ink/60" th:text="#{institution.overview.pageDescription}">Manage the institution features allowed by your assigned permissions.</p>
         </div>
-        <a th:href="@{/dashboard/institution}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{institution.overview.back}">Institution overview</a>
+        <a th:href="@{/dashboard/institution}" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" th:if="${page != 'overview'}" th:text="#{institution.overview.back}">Institution overview</a>
     </header>
 
     <div id="institutionOpsFeedback" class="mt-5 hidden rounded-2xl border px-4 py-3 text-sm font-medium" role="status" aria-live="polite"></div>
     <div class="mt-6 grid gap-6">
-        <section id="institution-overview" data-institution-operation="overview" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionOverviewTitle">
+        <section id="institution-overview" data-institution-operation="overview" th:if="${page == 'overview'}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionOverviewTitle">
             <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                 <div class="min-w-0">
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand" th:text="#{institution.overview.eyebrow}">OVERVIEW</p>
@@ -88,17 +89,17 @@
                         </div>
                         <div class="rounded-xl border border-ink/10 bg-cream/50 px-4 py-3 sm:col-span-2">
                             <dt class="text-xs font-semibold uppercase tracking-wide text-ink/50" th:text="#{institution.overview.role}">Your institution role</dt>
-                            <dd class="mt-1 font-semibold text-ink" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">Role</dd>
+                            <dd class="mt-1 font-semibold text-ink" th:text="${activeInstitutionRoleLabel != null ? activeInstitutionRoleLabel : me.accountType}">Role</dd>
                         </div>
                     </dl>
                 </div>
                 <nav class="grid shrink-0 gap-2 sm:grid-cols-2 lg:w-64 lg:grid-cols-1" th:attr="aria-label=#{institution.overview.quickActions}">
-                    <a th:if="${canManageStaff}" href="#institution-staff" data-institution-operation-link="staff" class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.registerStaff}">Register staff</a>
-                    <a th:if="${canManageProviders}" href="#institution-providers" data-institution-operation-link="providers" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.addProvider}">Add institutional provider</a>
-                    <a th:if="${canManageSchedules and canViewProviders}" href="#institution-schedules" data-institution-operation-link="schedules" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageSchedules}">Manage schedules</a>
-                    <a th:if="${canViewBookings or canManageAppointments}" href="#institution-appointments" data-institution-operation-link="appointments" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
-                    <a th:if="${canManageProfile}" href="#institution-profile" data-institution-operation-link="profile" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageProfile}">Manage institution profile</a>
-                    <a th:if="${canViewReports or canExportReports}" href="#institution-reports" data-institution-operation-link="reports" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewReports}">View reports</a>
+                    <a th:if="${canManageStaff}" th:href="@{/dashboard/institution/staff}" class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.registerStaff}">Register staff</a>
+                    <a th:if="${canManageProviders}" th:href="@{/dashboard/institution/providers}" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.addProvider}">Add institutional provider</a>
+                    <a th:if="${canManageSchedules and canViewProviders}" th:href="@{/dashboard/institution/schedules}" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageSchedules}">Manage schedules</a>
+                    <a th:if="${canViewBookings or canManageAppointments}" th:href="@{/dashboard/institution/appointments}" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
+                    <a th:if="${canManageProfile}" th:href="@{/dashboard/institution/profile}" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.manageProfile}">Manage institution profile</a>
+                    <a th:if="${canViewReports or canExportReports}" th:href="@{/dashboard/institution/reports}" class="btn-soft rounded-xl px-4 py-2.5 text-sm font-semibold" th:text="#{institution.overview.viewReports}">View reports</a>
                 </nav>
             </div>
 
@@ -130,12 +131,12 @@
                         <h3 id="institutionAppointmentsPreviewTitle" class="font-display text-lg text-ink" th:text="#{institution.overview.appointmentsTitle}">Appointments at a glance</h3>
                         <p class="mt-1 max-w-2xl text-sm text-ink/60" th:text="#{institution.overview.appointmentsUnavailable}">Day-based appointment summaries are not available in the current overview data.</p>
                     </div>
-                    <a href="#institution-appointments" data-institution-operation-link="appointments" class="btn-soft shrink-0 rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
+                    <a th:href="@{/dashboard/institution/appointments}" class="btn-soft shrink-0 rounded-xl px-4 py-2 text-sm font-semibold" th:text="#{institution.overview.viewAppointments}">View appointments</a>
                 </div>
             </section>
         </section>
 
-        <section id="institution-profile" data-institution-operation="profile" th:if="${canManageProfile}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProfileTitle">
+        <section id="institution-profile" data-institution-operation="profile" th:if="${page == 'profile' and canManageProfile}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProfileTitle">
             <div class="mb-5">
                 <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">INSTITUTION PROFILE</p>
                 <h2 id="institutionProfileTitle" class="font-display mt-1 text-2xl text-ink">Institution details</h2>
@@ -169,7 +170,7 @@
             </form>
         </section>
 
-        <section id="institution-staff" data-institution-operation="staff" th:if="${canManageStaff}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionStaffTitle">
+        <section id="institution-staff" data-institution-operation="staff" th:if="${page == 'staff' and canManageStaff}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionStaffTitle">
             <div class="mb-5 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PEOPLE</p>
@@ -241,7 +242,7 @@
             </div>
         </section>
 
-        <section id="institution-roles" data-institution-operation="roles" th:if="${canManageRoles}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionRolesTitle">
+        <section id="institution-roles" data-institution-operation="roles" th:if="${page == 'roles' and canManageRoles}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionRolesTitle">
             <div class="mb-5 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">ACCESS CONTROL</p>
@@ -265,7 +266,7 @@
             <div id="roleList" class="mt-4 space-y-3" aria-live="polite"></div>
         </section>
 
-        <section id="institution-providers" data-institution-operation="providers" th:if="${canViewProviders or canManageProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProvidersTitle">
+        <section id="institution-providers" data-institution-operation="providers" th:if="${page == 'providers' and (canViewProviders or canManageProviders or canVerifyProviders)}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionProvidersTitle">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">PROVIDERS</p>
@@ -358,7 +359,18 @@
             </template>
         </section>
 
-        <section id="institution-schedules" data-institution-operation="schedules" th:if="${canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="scheduleTitle">
+        <section id="institution-services" th:if="${page == 'services' and canManageProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionServicesTitle">
+            <h2 id="institutionServicesTitle" class="font-display text-2xl text-ink" th:text="#{institution.services.title}">Institution services</h2>
+            <ul class="mt-4 divide-y divide-ink/10">
+                <li th:each="service : ${institutionalServices}" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span class="font-medium text-ink" th:text="${service.serviceType}">Service</span>
+                    <span class="text-sm text-ink/60" th:text="${#messages.msg('service.category.' + service.category.name())}">Category</span>
+                </li>
+            </ul>
+            <a class="btn-soft mt-4 inline-flex rounded-xl px-4 py-2 text-sm font-semibold" th:href="@{/dashboard/institution/providers}" th:text="#{institution.services.providersLink}">Manage providers</a>
+        </section>
+
+        <section id="institution-schedules" data-institution-operation="schedules" th:if="${page == 'schedules' and canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="scheduleTitle">
             <div class="mb-5 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">AVAILABILITY</p>
@@ -437,7 +449,7 @@
             </details>
         </section>
 
-        <section id="institution-appointments" data-institution-operation="appointments" th:if="${canViewBookings or canManageAppointments}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="appointmentsTitle">
+        <section id="institution-appointments" data-institution-operation="appointments" th:if="${page == 'appointments' and (canViewBookings or canManageAppointments)}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="appointmentsTitle">
             <div class="mb-5 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">APPOINTMENTS</p>
@@ -452,7 +464,7 @@
             </div>
         </section>
 
-        <section id="institution-reports" data-institution-operation="reports" th:if="${canViewReports or canExportReports}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionReportsTitle">
+        <section id="institution-reports" data-institution-operation="reports" th:if="${page == 'reports' and (canViewReports or canExportReports)}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionReportsTitle">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">OVERVIEW</p>
@@ -471,7 +483,7 @@
             </div>
         </section>
 
-        <section id="institution-audit" data-institution-operation="audit" th:if="${canViewAudit}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionAuditTitle">
+        <section id="institution-audit" data-institution-operation="audit" th:if="${page == 'audit' and canViewAudit}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionAuditTitle">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">ACCOUNTABILITY</p>
@@ -482,7 +494,7 @@
             <div id="institutionAuditList" class="space-y-2" aria-live="polite"></div>
         </section>
 
-        <section id="institution-primary-manager" data-institution-operation="primary-manager" th:if="${isPrimaryManager and !#lists.isEmpty(institutionManagers)}" class="brand-panel rounded-[2rem] p-6 text-white shadow-soft" aria-labelledby="primaryManagerTitle">
+        <section id="institution-primary-manager" data-institution-operation="primary-manager" th:if="${page == 'staff' and canManageStaff and isPrimaryManager and !#lists.isEmpty(institutionManagers)}" class="brand-panel rounded-[2rem] p-6 text-white shadow-soft" aria-labelledby="primaryManagerTitle">
             <p class="text-xs font-bold uppercase tracking-[.18em] text-white/65">ACCOUNTABILITY</p>
             <h2 id="primaryManagerTitle" class="font-display mt-1 text-2xl">Transfer Primary Manager</h2>
             <p class="mt-2 text-sm text-white/70">This transfers primary institution authority to another active Manager.</p>

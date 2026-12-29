@@ -1,9 +1,35 @@
 (() => {
     const root = document.getElementById('providerWorkspace');
     if (!root) return;
+    const byId = id => root.querySelector(`#${id}`);
 
     const providerId = root.dataset.providerId;
-    const feedback = document.getElementById('providerFeedback');
+    const page = root.dataset.page || 'overview';
+    const feedback = byId('providerFeedback');
+    const copy = {
+        slotValidation: root.dataset.slotValidation,
+        slotEmpty: root.dataset.slotEmpty,
+        slotLoading: root.dataset.slotLoading,
+        weeklyLoading: root.dataset.weeklyLoading,
+        blockedLoading: root.dataset.blockedLoading,
+        slotAvailable: root.dataset.slotAvailable,
+        slotBlocked: root.dataset.slotBlocked,
+        slotFull: root.dataset.slotFull,
+        slotSaved: root.dataset.slotSaved,
+        weeklySaved: root.dataset.weeklySaved,
+        dateBlocked: root.dataset.dateBlocked,
+        slotUpdated: root.dataset.slotUpdated,
+        dateUnblocked: root.dataset.dateUnblocked,
+        weeklyRemoved: root.dataset.weeklyRemoved,
+        slotsGenerated: root.dataset.slotsGenerated,
+        requestError: root.dataset.requestError,
+        capacity: root.dataset.capacityLabel,
+        booked: root.dataset.bookedLabel,
+        block: root.dataset.blockLabel,
+        unblock: root.dataset.unblockLabel,
+        remove: root.dataset.removeLabel
+    };
+    const pendingOperations = new WeakSet();
     const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
     const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.content;
 
@@ -14,9 +40,10 @@
         return node;
     };
 
-    const showMessage = (message, isError) => {
-        feedback.textContent = message;
-        feedback.className = `mt-5 rounded-2xl border px-4 py-3 text-sm font-medium ${
+    const showMessage = (message, isError, target = feedback) => {
+        if (!target) return;
+        target.textContent = message;
+        target.className = `mt-5 rounded-2xl border px-4 py-3 text-sm font-medium ${
             isError
                 ? 'border-red-200 bg-red-50 text-red-700'
                 : 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -41,19 +68,35 @@
         return result?.data;
     };
 
-    const withFeedback = async (action, successMessage) => {
+    const withFeedback = async (action, successMessage, owner = null) => {
+        if (owner && pendingOperations.has(owner)) return;
+        if (owner) pendingOperations.add(owner);
+        if (owner) owner.setAttribute('aria-busy', 'true');
+        const controls = owner
+            ? [...(owner.matches('button, input, select, textarea') ? [owner] : []),
+                ...owner.querySelectorAll('button, input, select, textarea')]
+                .map(control => ({ control, wasDisabled: control.disabled }))
+            : [];
+        const operationFeedback = owner?.querySelector('[data-operation-feedback]') || feedback;
+        controls.forEach(({ control }) => { control.disabled = true; });
         try {
             await action();
-            showMessage(successMessage, false);
+            showMessage(successMessage, false, operationFeedback);
         } catch (error) {
-            showMessage(error.message || 'The operation could not be completed.', true);
+            showMessage(error.message || 'The operation could not be completed.', true, operationFeedback);
+        } finally {
+            controls.forEach(({ control, wasDisabled }) => { control.disabled = wasDisabled; });
+            if (owner) {
+                owner.removeAttribute('aria-busy');
+                pendingOperations.delete(owner);
+            }
         }
     };
 
     const actionButton = (text, className, handler) => {
         const button = el('button', className, text);
         button.type = 'button';
-        button.addEventListener('click', handler);
+        button.addEventListener('click', () => handler(button));
         return button;
     };
 
@@ -72,7 +115,7 @@
         const stats = await request('/api/providers/me/stats');
         if (!stats) return;
         const set = (id, value) => {
-            const node = document.getElementById(id);
+            const node = byId(id);
             if (node) node.textContent = String(value ?? 0);
         };
         set('statPending', stats.pendingBookings);
@@ -83,7 +126,7 @@
     };
 
     const loadBookings = async () => {
-        const list = document.getElementById('providerBookingsList');
+        const list = byId('providerBookingsList');
         if (!list) return;
         try {
             const bookings = await request('/api/bookings/provider') || [];
@@ -103,24 +146,24 @@
                 const actions = el('div', 'mt-3 flex flex-wrap gap-2');
                 if (booking.status === 'PENDING') {
                     actions.append(actionButton('Approve', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => bookingAction(booking.id, 'approve', 'Appointment approved.')));
+                        button => bookingAction(booking.id, 'approve', 'Appointment approved.', {}, button)));
                     actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => {
+                        button => {
                             const reason = window.prompt('Rejection reason (optional):');
-                            if (reason !== null) bookingAction(booking.id, 'reject', 'Appointment rejected.', { reason: reason.trim() || null });
+                            if (reason !== null) bookingAction(booking.id, 'reject', 'Appointment rejected.', { reason: reason.trim() || null }, button);
                         }));
                 }
                 if (booking.status === 'CONFIRMED') {
                     actions.append(actionButton('Complete', 'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        () => bookingAction(booking.id, 'complete', 'Appointment completed.')));
+                        button => bookingAction(booking.id, 'complete', 'Appointment completed.', {}, button)));
                     actions.append(actionButton('Mark no-show', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                        () => bookingAction(booking.id, 'no-show', 'Appointment marked as no-show.')));
+                        button => bookingAction(booking.id, 'no-show', 'Appointment marked as no-show.', {}, button)));
                     actions.append(actionButton('Cancel', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
-                        () => {
+                        button => {
                             const reason = window.prompt('Reason for cancellation (required):');
                             if (reason === null) return;
                             if (!reason.trim()) return showMessage('A cancellation reason is required.', true);
-                            bookingAction(booking.id, 'cancel-by-staff', 'Appointment cancelled.', { reason: reason.trim() });
+                            bookingAction(booking.id, 'cancel-by-staff', 'Appointment cancelled.', { reason: reason.trim() }, button);
                         }));
                 }
                 card.append(actions);
@@ -133,7 +176,7 @@
     };
 
     const loadReschedules = async () => {
-        const list = document.getElementById('providerReschedulesList');
+        const list = byId('providerReschedulesList');
         if (!list) return;
         try {
             const items = await request('/api/bookings/reschedules/pending') || [];
@@ -147,15 +190,15 @@
                 card.append(details);
                 const actions = el('div', 'flex gap-2');
                 actions.append(actionButton('Approve', 'btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold',
-                    () => withFeedback(async () => {
+                    button => withFeedback(async () => {
                         await request(`/api/bookings/reschedules/${item.id}/approve`, 'POST', {});
                         await Promise.all([loadReschedules(), loadBookings(), loadStats()]);
-                    }, 'Reschedule approved.')));
+                    }, 'Reschedule approved.', button)));
                 actions.append(actionButton('Reject', 'rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800',
-                    () => withFeedback(async () => {
+                    button => withFeedback(async () => {
                         await request(`/api/bookings/reschedules/${item.id}/reject`, 'POST', {});
                         await Promise.all([loadReschedules(), loadBookings(), loadStats()]);
-                    }, 'Reschedule rejected.')));
+                    }, 'Reschedule rejected.', button)));
                 card.append(actions);
                 list.append(card);
             });
@@ -165,13 +208,13 @@
         }
     };
 
-    const bookingAction = (id, action, successMessage, body = {}) => withFeedback(async () => {
+    const bookingAction = (id, action, successMessage, body = {}, owner = null) => withFeedback(async () => {
         await request(`/api/bookings/${id}/${action}`, 'POST', body);
         await Promise.all([loadBookings(), loadStats()]);
-    }, successMessage);
+    }, successMessage, owner);
 
     const loadOfferings = async () => {
-        const list = document.getElementById('offeringsList');
+        const list = byId('offeringsList');
         if (!list) return;
         try {
             const offerings = await request('/api/providers/me/services') || [];
@@ -187,10 +230,10 @@
                 header.append(info);
                 header.append(actionButton(item.active ? 'Deactivate' : 'Activate',
                     'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
-                    () => withFeedback(async () => {
+                    button => withFeedback(async () => {
                         await request(`/api/providers/me/services/${item.id}/active`, 'PATCH', { active: !item.active });
                         await Promise.all([loadOfferings(), loadStats()]);
-                    }, item.active ? 'Service deactivated.' : 'Service activated.')));
+                    }, item.active ? 'Service deactivated.' : 'Service activated.', button)));
                 card.append(header);
                 list.append(card);
             });
@@ -200,68 +243,87 @@
         }
     };
 
-    const loadSchedule = async () => {
-        const slotsList = document.getElementById('providerSlotsList');
-        const recurrencesList = document.getElementById('providerRecurrencesList');
-        const blockedList = document.getElementById('providerBlockedDatesList');
+    const loadSlots = async () => {
+        const slotsList = byId('providerSlotsList');
+        if (!slotsList) return;
+        slotsList.replaceChildren(el('p', 'text-sm text-ink/55', copy.slotLoading));
         try {
-            const [slots, recurrences, blockedDates] = await Promise.all([
-                request(`/api/providers/${providerId}/availability`),
-                request(`/api/providers/${providerId}/availability/recurrences`),
-                request(`/api/providers/${providerId}/blocked-dates`)
-            ]);
-            if (slotsList) {
-                slotsList.replaceChildren();
-                (slots || []).forEach(slot => {
-                    const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/10 bg-cream/60 p-3');
-                    row.append(el('p', 'text-xs text-ink/75',
-                        `${new Date(slot.startTime).toLocaleString()} – ${new Date(slot.endTime).toLocaleTimeString()} · ${slot.bookedCount}/${slot.capacity} booked${slot.blocked ? ' · Blocked' : ''}`));
-                    row.append(actionButton(slot.blocked ? 'Unblock' : 'Block',
+            const slots = await request(`/api/providers/${providerId}/availability`) || [];
+            slotsList.replaceChildren();
+            slots.forEach(slot => {
+                const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/10 bg-cream/60 p-3');
+                const start = String(slot.startTime || '').replace('T', ' ');
+                const end = String(slot.endTime || '').replace('T', ' ');
+                const bookingCount = Number(slot.bookedCount || 0);
+                const capacity = Number(slot.capacity || 0);
+                const state = slot.blocked ? copy.slotBlocked : (bookingCount >= capacity ? copy.slotFull : copy.slotAvailable);
+                row.append(el('p', 'text-sm text-ink/75', `${start} – ${end.slice(11, 16)} · ${copy.capacity} ${capacity} · ${bookingCount} ${copy.booked} · ${state}`));
+                if (slot.blocked || bookingCount === 0) {
+                    row.append(actionButton(slot.blocked ? copy.unblock : copy.block,
                         'btn-soft rounded-lg px-3 py-1 text-xs font-semibold',
-                        () => withFeedback(async () => {
+                        button => withFeedback(async () => {
                             await request(`/api/providers/${providerId}/availability/${slot.id}/block`, 'PATCH', { blocked: !slot.blocked });
-                            await Promise.all([loadSchedule(), loadStats()]);
-                        }, 'Slot updated.')));
-                    slotsList.append(row);
-                });
-                if (!(slots || []).length) slotsList.append(el('p', 'text-xs text-ink/55', 'No availability slots yet.'));
-            }
-            if (recurrencesList) {
-                recurrencesList.replaceChildren();
-                (recurrences || []).forEach(rule => {
-                    const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/15 bg-brand/[.04] p-2.5');
-                    row.append(el('p', 'text-xs text-ink/75', `Day ${rule.dayOfWeek} · ${rule.startTime}–${rule.endTime} · ${rule.validFrom} to ${rule.validUntil}`));
-                    row.append(actionButton('Remove', 'rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700',
-                        () => withFeedback(async () => {
-                            await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}`, 'DELETE');
-                            await loadSchedule();
-                        }, 'Weekly rule removed.')));
-                    recurrencesList.append(row);
-                });
-            }
-            if (blockedList) {
-                blockedList.replaceChildren();
-                (blockedDates || []).forEach(entry => {
-                    const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 p-2.5');
-                    row.append(el('p', 'text-xs text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
-                    row.append(actionButton('Unblock', 'btn-soft rounded-lg px-2.5 py-1 text-xs font-semibold',
-                        () => withFeedback(async () => {
-                            await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
-                            await Promise.all([loadSchedule(), loadStats()]);
-                        }, 'Date unblocked.')));
-                    blockedList.append(row);
-                });
-                if (!(blockedDates || []).length) blockedList.append(el('p', 'text-xs text-ink/55', 'No unavailable dates marked.'));
-            }
+                            await Promise.all([loadSlots(), loadStats()]);
+                        }, copy.slotUpdated, button)));
+                }
+                slotsList.append(row);
+            });
+            if (!slots.length) slotsList.append(el('p', 'text-sm text-ink/55', copy.slotEmpty));
         } catch (error) {
-            if (slotsList) slotsList.replaceChildren(el('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message));
+            slotsList.replaceChildren(el('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message || copy.requestError));
+        }
+    };
+
+    const loadRecurrences = async () => {
+        const list = byId('providerRecurrencesList');
+        if (!list) return;
+        list.replaceChildren(el('p', 'text-sm text-ink/55', copy.weeklyLoading));
+        try {
+            const recurrences = await request(`/api/providers/${providerId}/availability/recurrences`) || [];
+            list.replaceChildren();
+            recurrences.forEach(rule => {
+                const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/15 bg-brand/[.04] p-2.5');
+                row.append(el('p', 'text-sm text-ink/75', `Day ${rule.dayOfWeek} · ${rule.startTime}–${rule.endTime} · ${copy.capacity} ${rule.capacity} · ${rule.validFrom} to ${rule.validUntil}`));
+                row.append(actionButton(copy.remove, 'rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700',
+                    button => withFeedback(async () => {
+                        await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}`, 'DELETE');
+                        await loadRecurrences();
+                    }, copy.weeklyRemoved, button)));
+                list.append(row);
+            });
+            if (!recurrences.length) list.append(el('p', 'text-sm text-ink/55', 'No weekly schedule rules yet.'));
+        } catch (error) {
+            list.replaceChildren(el('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message || copy.requestError));
+        }
+    };
+
+    const loadBlockedDates = async () => {
+        const list = byId('providerBlockedDatesList');
+        if (!list) return;
+        list.replaceChildren(el('p', 'text-sm text-ink/55', copy.blockedLoading));
+        try {
+            const blockedDates = await request(`/api/providers/${providerId}/blocked-dates`) || [];
+            list.replaceChildren();
+            blockedDates.forEach(entry => {
+                const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 p-2.5');
+                row.append(el('p', 'text-sm text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
+                    row.append(actionButton(copy.unblock, 'btn-soft rounded-lg px-2.5 py-1 text-xs font-semibold',
+                    button => withFeedback(async () => {
+                        await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
+                        await Promise.all([loadBlockedDates(), loadStats()]);
+                    }, copy.dateUnblocked, button)));
+                list.append(row);
+            });
+            if (!blockedDates.length) list.append(el('p', 'text-sm text-ink/55', 'No unavailable dates marked.'));
+        } catch (error) {
+            list.replaceChildren(el('p', 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700', error.message || copy.requestError));
         }
     };
 
     const syncOfferingPricingControls = () => {
-        const category = document.getElementById('offeringCategory')?.value;
-        const freeBox = document.getElementById('offeringFreeCheckbox');
-        const priceInput = document.getElementById('offeringPriceInput');
+        const category = byId('offeringCategory')?.value;
+        const freeBox = byId('offeringFreeCheckbox');
+        const priceInput = byId('offeringPriceInput');
         if (!freeBox || !priceInput) return;
         if (category === 'PASTORAL') {
             freeBox.checked = true;
@@ -275,15 +337,15 @@
         }
     };
 
-    document.getElementById('offeringCategory')?.addEventListener('change', syncOfferingPricingControls);
-    document.getElementById('offeringFreeCheckbox')?.addEventListener('change', syncOfferingPricingControls);
+    byId('offeringCategory')?.addEventListener('change', syncOfferingPricingControls);
+    byId('offeringFreeCheckbox')?.addEventListener('change', syncOfferingPricingControls);
 
-    document.getElementById('createOfferingForm')?.addEventListener('submit', event => {
+    byId('createOfferingForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formEl = event.currentTarget;
         const form = new FormData(formEl);
         const category = form.get('category');
-        const freeService = category === 'PASTORAL' || Boolean(document.getElementById('offeringFreeCheckbox')?.checked);
+        const freeService = category === 'PASTORAL' || Boolean(byId('offeringFreeCheckbox')?.checked);
         withFeedback(async () => {
             await request('/api/providers/me/services', 'POST', {
                 name: emptyToNull(form.get('name')),
@@ -293,31 +355,37 @@
                 price: freeService ? 0 : Number(form.get('price')),
                 currency: emptyToNull(form.get('currency')) || 'TZS',
                 freeService,
-                active: false
+                active: true
             });
             formEl.reset();
             syncOfferingPricingControls();
             await Promise.all([loadOfferings(), loadStats()]);
-        }, 'Service offering saved.');
+        }, 'Service offering saved.', formEl);
     });
 
-    document.getElementById('providerSlotForm')?.addEventListener('submit', event => {
+    byId('providerSlotForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formEl = event.currentTarget;
         const form = new FormData(formEl);
+        const startTime = `${form.get('startDate')}T${form.get('startTime')}`;
+        const endTime = `${form.get('endDate')}T${form.get('endTime')}`;
+        if (endTime <= startTime) {
+            showMessage(copy.slotValidation, true, formEl.querySelector('[data-operation-feedback]'));
+            return;
+        }
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/availability`, 'POST', {
-                startTime: form.get('startTime'),
-                endTime: form.get('endTime'),
+                startTime,
+                endTime,
                 capacity: Number(form.get('capacity')),
                 blocked: false
             });
             formEl.reset();
-            await Promise.all([loadSchedule(), loadStats()]);
-        }, 'Availability slot added.');
+            await loadStats();
+        }, copy.slotSaved, formEl);
     });
 
-    document.getElementById('providerRecurrenceForm')?.addEventListener('submit', event => {
+    byId('providerRecurrenceForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formEl = event.currentTarget;
         const form = new FormData(formEl);
@@ -331,21 +399,22 @@
                 validUntil: form.get('validUntil')
             });
             formEl.reset();
-            await loadSchedule();
-        }, 'Weekly availability rule saved.');
+            await loadRecurrences();
+        }, copy.weeklySaved, formEl);
     });
 
-    document.getElementById('providerGenerateForm')?.addEventListener('submit', event => {
+    byId('providerGenerateForm')?.addEventListener('submit', event => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
+        const formEl = event.currentTarget;
+        const form = new FormData(formEl);
         const query = new URLSearchParams({ from: form.get('from'), to: form.get('to') });
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/availability/recurrences/generate?${query}`, 'POST');
-            await Promise.all([loadSchedule(), loadStats()]);
-        }, 'Slots generated from weekly rules.');
+            await Promise.all([loadSlots(), loadStats()]);
+        }, copy.slotsGenerated, formEl);
     });
 
-    document.getElementById('providerBlockedDateForm')?.addEventListener('submit', event => {
+    byId('providerBlockedDateForm')?.addEventListener('submit', event => {
         event.preventDefault();
         const formEl = event.currentTarget;
         const form = new FormData(formEl);
@@ -355,13 +424,14 @@
                 reason: emptyToNull(form.get('reason'))
             });
             formEl.reset();
-            await Promise.all([loadSchedule(), loadStats()]);
-        }, 'Unavailable date added.');
+            await Promise.all([loadBlockedDates(), loadStats()]);
+        }, copy.dateBlocked, formEl);
     });
 
-    document.getElementById('providerProfileForm')?.addEventListener('submit', event => {
+    byId('providerProfileForm')?.addEventListener('submit', event => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
+        const formEl = event.currentTarget;
+        const form = new FormData(formEl);
         withFeedback(async () => {
             await request('/api/providers/me', 'PUT', {
                 name: emptyToNull(form.get('name')),
@@ -383,16 +453,29 @@
                 noShowRule: emptyToNull(form.get('noShowRule')),
                 noShowRestrictionHours: numOrNull(form.get('noShowRestrictionHours'))
             });
-        }, 'Profile saved. Changes are active immediately.');
+        }, 'Profile saved. Changes are active immediately.', formEl);
     });
 
-    document.getElementById('refreshProviderBookings')?.addEventListener('click', () =>
+    byId('refreshProviderBookings')?.addEventListener('click', () =>
         Promise.all([loadBookings(), loadReschedules(), loadStats()]));
-    document.getElementById('refreshOfferings')?.addEventListener('click', () =>
+    byId('refreshOfferings')?.addEventListener('click', () =>
         Promise.all([loadOfferings(), loadStats()]));
-    document.getElementById('refreshProviderSchedule')?.addEventListener('click', () =>
-        Promise.all([loadSchedule(), loadStats()]));
+    byId('refreshProviderSlots')?.addEventListener('click', () => Promise.all([loadSlots(), loadStats()]));
 
     syncOfferingPricingControls();
-    Promise.all([loadStats(), loadBookings(), loadReschedules(), loadOfferings(), loadSchedule()]);
+    if (page === 'overview' || page === 'reports') {
+        loadStats();
+    } else if (page === 'appointments') {
+        Promise.all([loadBookings(), loadReschedules()]);
+    } else if (page === 'services') {
+        loadOfferings();
+    } else if (page === 'availability-create') {
+        // Each manually submitted slot is a standalone booking record.
+    } else if (page === 'availability-slots') {
+        loadSlots();
+    } else if (page === 'availability-weekly') {
+        loadRecurrences();
+    } else if (page === 'availability-blocked') {
+        loadBlockedDates();
+    }
 })();

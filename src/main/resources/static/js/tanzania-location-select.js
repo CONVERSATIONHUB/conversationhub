@@ -41,8 +41,9 @@
   };
 
   document.querySelectorAll('[data-tz-region]').forEach(regionSelect => {
-    const container = regionSelect.closest('[data-tz-location]') || regionSelect.closest('form') || document;
-    const districtSelect = container.querySelector('[data-tz-district]') || document.querySelector('[data-tz-district]');
+    const container = regionSelect.closest('[data-tz-location]') || regionSelect.closest('form');
+    if (!container) return;
+    const districtSelect = container.querySelector('[data-tz-district]');
     if (!districtSelect) return;
     if (!regionSelect.options || regionSelect.options.length <= 1) addOptions(regionSelect, regions, 'Choose a region');
 

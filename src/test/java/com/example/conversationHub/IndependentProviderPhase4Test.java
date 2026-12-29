@@ -118,6 +118,21 @@ class IndependentProviderPhase4Test {
     @Autowired private MockMvc mockMvc;
 
     @Test
+    void independentProviderRegistrationFormUsesResponsiveCategoryFreeCard() throws Exception {
+        String html = mockMvc.perform(get("/dashboard/admin/providers/independent/new")
+                        .with(user(ADMIN).roles(AccountType.MAIN_ADMIN.name())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("Create Independent Provider Account",
+                "Create the provider's account. Their account becomes active immediately.",
+                "name=\"name\"", "name=\"phone\"", "name=\"email\"", "name=\"languageCode\"",
+                "md:grid-cols-2", "Create Provider Account", "Cancel")
+                .doesNotContain("name=\"category\"", "SMS and email delivery are not integrated",
+                        "temporary password");
+    }
+
+    @Test
     void providerPageShowsCredentialOnceAfterSuccessfulRegistration() throws Exception {
         String providerPhone = phone();
         var result = mockMvc.perform(post("/dashboard/admin/providers/independent/register")
@@ -125,8 +140,7 @@ class IndependentProviderPhase4Test {
                         .param("name", "Flash Credential Provider")
                         .param("phone", providerPhone)
                         .param("email", email())
-                        .param("languageCode", "EN")
-                        .param("category", "COUNSELLING_COMFORTING"))
+                        .param("languageCode", "EN"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn();
@@ -151,8 +165,7 @@ class IndependentProviderPhase4Test {
     void mainAdminProviderRegistrationReturnsOneTimeCredentialOnlyOnCreate() throws Exception {
         String providerPhone = phone();
         String payload = "{\"name\":\"One Time Provider\",\"phone\":\"" + providerPhone
-                + "\",\"email\":\"" + email() + "\",\"languageCode\":\"EN\","
-                + "\"category\":\"COUNSELLING_COMFORTING\"}";
+                + "\",\"email\":\"" + email() + "\",\"languageCode\":\"EN\"}";
         mockMvc.perform(post("/api/admin/providers").with(csrf())
                         .with(user(registerVerifiedSeeker()).roles(AccountType.SEEKER.name()))
                         .contentType("application/json").content(payload))
@@ -186,8 +199,7 @@ class IndependentProviderPhase4Test {
         String providerPhone = phone();
         var result = providerManagementService.registerIndependentProviderByAdmin(
                 new AdminIndependentProviderRegistrationRequest("New Provider", providerPhone, email(),
-                        com.example.conversationHub.domain.enums.LanguageCode.EN,
-                        ServiceCategory.COUNSELLING_COMFORTING), ADMIN);
+                        com.example.conversationHub.domain.enums.LanguageCode.EN), ADMIN);
         Provider provider = providerRepository.findAll().stream()
                 .filter(p -> p.getUser().getPhone().equals(providerPhone))
                 .findFirst().orElseThrow();
@@ -196,7 +208,7 @@ class IndependentProviderPhase4Test {
         assertThat(temporaryPassword).hasSizeGreaterThan(24);
         assertThat(result.toString()).doesNotContain(temporaryPassword).contains("[REDACTED]");
         assertThat(provider.getUser().getPasswordHash()).isNotEqualTo(temporaryPassword);
-        assertThat(result.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
+        assertThat(provider.getService()).isNull();
         assertThat(provider.getUser().isMustChangePassword()).isTrue();
         assertThat(provider.getRegistrationSource()).isEqualTo(ProviderRegistrationSource.MAIN_ADMIN);
         assertThat(provider.getRegisteredBy().getPhone()).isEqualTo(ADMIN);
@@ -217,6 +229,29 @@ class IndependentProviderPhase4Test {
         assertThat(aggregate.registeredByCurrentAdmin()).isEqualTo(1);
         assertThat(aggregate.byLifecycleStatus().get("ACTIVE")).isEqualTo(1);
         assertThat(String.valueOf(aggregate)).doesNotContain(providerPhone, "New Provider");
+    }
+
+    @Test
+    void mainAdminCanRegisterProviderWhenServiceCatalogueIsEmpty() {
+        serviceRepository.deleteAll();
+        serviceRepository.flush();
+        assertThat(serviceRepository.count()).isZero();
+
+        String providerPhone = phone();
+        var result = providerManagementService.registerIndependentProviderByAdmin(
+                new AdminIndependentProviderRegistrationRequest("Catalogue Free Provider", providerPhone,
+                        null, LanguageCode.SW), ADMIN);
+        Provider provider = providerRepository.findAll().stream()
+                .filter(candidate -> candidate.getUser().getPhone().equals(providerPhone))
+                .findFirst().orElseThrow();
+
+        assertThat(provider.getService()).isNull();
+        assertThat(provider.isActive()).isTrue();
+        assertThat(provider.isPublished()).isTrue();
+        assertThat(provider.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
+        assertThat(provider.getUser().isMustChangePassword()).isTrue();
+        assertThat(result.temporaryPassword()).isNotBlank();
+        assertThat(result.toString()).doesNotContain(result.temporaryPassword());
     }
 
     @Test

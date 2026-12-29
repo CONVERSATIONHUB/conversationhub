@@ -115,10 +115,8 @@ public class ProviderManagementService {
     public ProviderRegistrationResult registerIndependentProviderByAdmin(
             AdminIndependentProviderRegistrationRequest request, String username) {
         AppUser admin = requireAdmin(username);
-        if (request == null || request.category() == null
-                || (request.category() != ServiceCategory.COUNSELLING_COMFORTING
-                && request.category() != ServiceCategory.PASTORAL)) {
-            throw new IllegalArgumentException("Choose a supported independent-provider category");
+        if (request == null) {
+            throw new IllegalArgumentException("Provider registration details are required");
         }
         if (request.name() == null || request.name().isBlank() || request.name().length() > 150) {
             throw new IllegalArgumentException("A provider name of at most 150 characters is required");
@@ -133,16 +131,13 @@ public class ProviderManagementService {
         if (request.languageCode() == null) {
             throw new IllegalArgumentException("Preferred language is required");
         }
-        ServiceEntity service = serviceRepository.findByCategoryAndActiveTrue(request.category()).stream()
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No active service is configured for this category"));
         String temporaryPassword = generateTemporaryPassword();
         AppUser user = accountService.createUser(request.name().trim(), request.phone().trim(),
                 request.email(), temporaryPassword, AccountType.INDEPENDENT_PROVIDER,
                 "INDEPENDENT_PROVIDER", request.languageCode(), null, true);
         user.setMustChangePassword(true);
 
-        Provider provider = buildProvider(user, null, service, request.name().trim(), null,
+        Provider provider = buildProvider(user, null, null, request.name().trim(), null,
                 ServiceMode.IN_PERSON, 24, "Cancel before the appointment cutoff.");
         provider.setRegistrationSource(ProviderRegistrationSource.MAIN_ADMIN);
         provider.setRegisteredBy(admin);
@@ -157,7 +152,7 @@ public class ProviderManagementService {
         provider.setVerificationStatus(VerificationStatus.VERIFIED);
         Provider saved = linkAndSave(user, provider);
         auditService.record(admin, "INDEPENDENT_PROVIDER_REGISTERED", "PROVIDER", saved.getId());
-        return new ProviderRegistrationResult(request.category(), saved.getName(),
+        return new ProviderRegistrationResult(saved.getName(),
                 user.getPhone(), temporaryPassword);
     }
 

@@ -4,12 +4,14 @@ import com.example.conversationHub.domain.AppUser;
 import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Booking;
 import com.example.conversationHub.domain.LanguagePreference;
+import com.example.conversationHub.domain.Institution;
 import com.example.conversationHub.domain.Notification;
 import com.example.conversationHub.domain.Provider;
 import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.InstitutionType;
+import com.example.conversationHub.domain.enums.InstitutionStatus;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
 import com.example.conversationHub.domain.enums.LanguageCode;
 import com.example.conversationHub.domain.enums.ProviderLifecycleStatus;
@@ -20,6 +22,7 @@ import com.example.conversationHub.repository.AppUserRepository;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.BookingRepository;
 import com.example.conversationHub.repository.LanguagePreferenceRepository;
+import com.example.conversationHub.repository.InstitutionRepository;
 import com.example.conversationHub.repository.NotificationRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ServiceRepository;
@@ -73,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 /**
  * End-to-end backend coverage of the SRS workflows. Runs against the H2 test profile;
@@ -110,6 +114,7 @@ class SrsBackendWorkflowTest {
     @Autowired private AvailabilitySlotRepository slotRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private LanguagePreferenceRepository languagePreferenceRepository;
+    @Autowired private InstitutionRepository institutionRepository;
     @Autowired private ServiceRepository serviceRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private MockMvc mockMvc;
@@ -316,14 +321,10 @@ class SrsBackendWorkflowTest {
 
     @Test
     void adminProviderRegistrationTracksAttributionAndLifecycleDecisions() {
-        ServiceEntity service = serviceRepository
-                .findByCategoryAndServiceType(ServiceCategory.COUNSELLING_COMFORTING, "Counselling")
-                .orElseThrow();
         String providerPhone = phone();
         var registration = providerManagementService.registerIndependentProviderByAdmin(
                 new com.example.conversationHub.web.dto.AdminIndependentProviderRegistrationRequest(
-                        "Admin Provider", providerPhone, email(), LanguageCode.EN,
-                        ServiceCategory.COUNSELLING_COMFORTING), ADMIN);
+                        "Admin Provider", providerPhone, email(), LanguageCode.EN), ADMIN);
         accountService.completeRequiredPasswordChange(providerPhone, "Pass12345!");
         Long providerId = providerRepository.findByUserId(userRepository.findByPhone(providerPhone).orElseThrow().getId())
                 .orElseThrow().getId();
@@ -334,7 +335,7 @@ class SrsBackendWorkflowTest {
         assertThat(pending.getLifecycleStatus()).isEqualTo(ProviderLifecycleStatus.ACTIVE);
         assertThat(pending.isActive()).isTrue();
         assertThat(registration.temporaryPassword()).isNotBlank();
-        assertThat(registration.category()).isEqualTo(ServiceCategory.COUNSELLING_COMFORTING);
+        assertThat(pending.getService()).isNull();
         assertThat(pending.getUser().isMustChangePassword()).isFalse();
         assertThat(pending.getVerificationStatus()).isEqualTo(com.example.conversationHub.domain.enums.VerificationStatus.VERIFIED);
         assertThat(pending.getQualifications()).isNull();
@@ -408,6 +409,61 @@ class SrsBackendWorkflowTest {
                 .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> reportingService.platformStats(registerVerifiedSeeker()))
                 .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void activeInstitutionWithoutProvidersAppearsInPublicDirectoryAndOptionalCategoryFilterWorks() throws Exception {
+        Long institutionId = registerAndApproveInstitution(phone());
+
+        assertThat(publicCatalogService.listPublicInstitutions(null))
+                .anyMatch(institution -> institution.id().equals(institutionId));
+        assertThat(publicCatalogService.listPublicInstitutions(ServiceCategory.INSTITUTIONAL))
+                .anyMatch(institution -> institution.id().equals(institutionId));
+        assertThat(publicCatalogService.listPublicInstitutions(ServiceCategory.HEALTHCARE))
+                .noneMatch(institution -> institution.id().equals(institutionId));
+        assertThat(publicCatalogService.listVerifiedProvidersForInstitution(institutionId)).isEmpty();
+
+        mockMvc.perform(get("/institutions"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Test Institution")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("View All Providers"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Institutions in this service category"))));
+        mockMvc.perform(get("/institutions").param("category", "INSTITUTIONAL"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Test Institution")));
+        mockMvc.perform(get("/institutions").param("category", "HEALTHCARE"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Test Institution"))));
+        mockMvc.perform(get("/api/public/institutions"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Test Institution")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("managerName"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("contactPhone"))));
+        mockMvc.perform(get("/api/public/institutions").param("category", "HEALTHCARE"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Test Institution"))));
+    }
+
+    @Test
+    void inactiveAndSuspendedInstitutionsAreExcludedFromPublicDirectory() {
+        Long suspendedId = registerAndApproveInstitution(phone());
+        Long inactiveId = registerAndApproveInstitution(phone());
+        Institution suspended = institutionRepository.findById(suspendedId).orElseThrow();
+        suspended.setStatus(InstitutionStatus.SUSPENDED);
+        institutionRepository.save(suspended);
+        Institution inactive = institutionRepository.findById(inactiveId).orElseThrow();
+        inactive.setStatus(InstitutionStatus.PENDING);
+        institutionRepository.save(inactive);
+
+        assertThat(publicCatalogService.listPublicInstitutions(null))
+                .noneMatch(institution -> institution.id().equals(suspendedId)
+                        || institution.id().equals(inactiveId));
     }
 
     private Provider markIndependentProviderVerified(Long providerId) {

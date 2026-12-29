@@ -44,7 +44,7 @@ public class Provider {
     private Institution institution;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "service_id", nullable = false)
+    @JoinColumn(name = "service_id")
     private ServiceEntity service;
 
     @Column(nullable = false, length = 150)

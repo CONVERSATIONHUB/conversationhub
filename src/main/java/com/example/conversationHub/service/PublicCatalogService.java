@@ -13,11 +13,12 @@ import com.example.conversationHub.domain.enums.ServiceMode;
 import com.example.conversationHub.domain.enums.VerificationStatus;
 import com.example.conversationHub.repository.AvailabilitySlotRepository;
 import com.example.conversationHub.repository.InstitutionRepository;
+import com.example.conversationHub.repository.InstitutionServiceCategoryRepository;
 import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.ProviderRepository;
 import com.example.conversationHub.repository.ProviderServiceOfferingRepository;
 import com.example.conversationHub.repository.ServiceRepository;
-import com.example.conversationHub.web.dto.InstitutionView;
+import com.example.conversationHub.web.dto.PublicInstitutionView;
 import com.example.conversationHub.web.dto.ProviderDetailView;
 import com.example.conversationHub.web.dto.ProviderFilter;
 import com.example.conversationHub.web.dto.ProviderOfferingView;
@@ -51,6 +52,7 @@ public class PublicCatalogService {
     private final ProviderBlockedDateRepository blockedDateRepository;
     private final ProviderServiceOfferingRepository offeringRepository;
     private final InstitutionRepository institutionRepository;
+    private final InstitutionServiceCategoryRepository institutionServiceCategoryRepository;
     private final CurrentUserService currentUserService;
     private final AuditService auditService;
 
@@ -60,6 +62,7 @@ public class PublicCatalogService {
                                 ProviderBlockedDateRepository blockedDateRepository,
                                 ProviderServiceOfferingRepository offeringRepository,
                                 InstitutionRepository institutionRepository,
+                                InstitutionServiceCategoryRepository institutionServiceCategoryRepository,
                                 CurrentUserService currentUserService,
                                 AuditService auditService) {
         this.serviceRepository = serviceRepository;
@@ -68,6 +71,7 @@ public class PublicCatalogService {
         this.blockedDateRepository = blockedDateRepository;
         this.offeringRepository = offeringRepository;
         this.institutionRepository = institutionRepository;
+        this.institutionServiceCategoryRepository = institutionServiceCategoryRepository;
         this.currentUserService = currentUserService;
         this.auditService = auditService;
     }
@@ -212,9 +216,29 @@ public class PublicCatalogService {
     }
 
     @Transactional(readOnly = true)
-    public List<InstitutionView> listApprovedInstitutions() {
-        return institutionRepository.findByStatusIn(List.of(InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED)).stream()
-                .map(this::toInstitutionView)
+    public List<PublicInstitutionView> listApprovedInstitutions() {
+        return listPublicInstitutions(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicInstitutionView> listPublicInstitutions(ServiceCategory category) {
+        List<Institution> institutions = institutionRepository.findByStatusIn(
+                List.of(InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED));
+        if (institutions.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = institutions.stream().map(Institution::getId).toList();
+        var categoriesByInstitution = institutionServiceCategoryRepository.findByInstitution_IdIn(ids).stream()
+                .collect(Collectors.groupingBy(
+                        row -> row.getInstitution().getId(),
+                        Collectors.mapping(com.example.conversationHub.domain.InstitutionServiceCategory::getCategory,
+                                Collectors.toList())));
+        return institutions.stream()
+                .map(institution -> new PublicInstitutionView(institution.getId(), institution.getName(),
+                        institution.getType(), institution.getLocation(),
+                        List.copyOf(categoriesByInstitution.getOrDefault(institution.getId(), List.of()))))
+                .filter(institution -> category == null || institution.serviceCategories().contains(category))
+                .sorted(Comparator.comparing(PublicInstitutionView::name, Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
     }
 
@@ -391,22 +415,6 @@ public class PublicCatalogService {
         return user;
     }
 
-    private InstitutionView toInstitutionView(Institution institution) {
-        return new InstitutionView(
-                institution.getId(),
-                institution.getName(),
-                institution.getType(),
-                institution.getLocation(),
-                institution.getCountry(),
-                institution.getRegion(),
-                institution.getStatus(),
-                institution.getManager() == null ? null : institution.getManager().getName(),
-                institution.getContactPhone(),
-                institution.getContactEmail(),
-                institution.getContactAddress()
-        );
-    }
-
     private SlotView toSlotView(AvailabilitySlot slot) {
         return new SlotView(
                 slot.getId(),
@@ -503,10 +511,13 @@ public class PublicCatalogService {
     }
 
     @Transactional(readOnly = true)
-    public InstitutionView findPublicInstitution(Long institutionId) {
+    public PublicInstitutionView findPublicInstitution(Long institutionId) {
         return institutionRepository.findById(institutionId)
                 .filter(i -> i.getStatus().isOperational())
-                .map(this::toInstitutionView)
+                .map(i -> new PublicInstitutionView(i.getId(), i.getName(), i.getType(), i.getLocation(),
+                        institutionServiceCategoryRepository.findByInstitution_Id(i.getId()).stream()
+                                .map(com.example.conversationHub.domain.InstitutionServiceCategory::getCategory)
+                                .toList()))
                 .orElse(null);
     }
 
@@ -552,8 +563,7 @@ public class PublicCatalogService {
         boolean wantUnavailable = "unavailable".equals(availability);
 
         List<Provider> visibleProviders = publiclyVisibleProviders();
-        List<Institution> approvedInstitutions = institutionRepository.findByStatusIn(
-                List.of(InstitutionStatus.ACTIVE, InstitutionStatus.APPROVED));
+        List<PublicInstitutionView> approvedInstitutions = listPublicInstitutions(null);
 
         List<SearchProviderView> providerResults = visibleProviders.stream()
                 .filter(p -> category == null || (p.getService() != null && p.getService().getCategory() == category))
@@ -594,24 +604,18 @@ public class PublicCatalogService {
                 .map(this::toServiceView)
                 .toList();
 
-        List<InstitutionView> institutionResults = approvedInstitutions.stream()
-                .filter(i -> institutionId == null || Objects.equals(i.getId(), institutionId))
-                .filter(i -> loc.isEmpty() || containsIgnoreCase(i.getLocation(), loc))
-                .filter(i -> query.isEmpty() || containsIgnoreCase(i.getName(), query)
-                        || containsIgnoreCase(i.getLocation(), query)
-                        || (i.getType() != null && containsIgnoreCase(i.getType().name(), query)))
-                .filter(i -> category == null || visibleProviders.stream().anyMatch(provider ->
-                        provider.getInstitution() != null
-                                && Objects.equals(provider.getInstitution().getId(), i.getId())
-                                && provider.getService() != null
-                                && provider.getService().getCategory() == category))
-                .map(this::toInstitutionView)
-                .sorted(java.util.Comparator.comparing(InstitutionView::name, java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
+        List<PublicInstitutionView> institutionResults = approvedInstitutions.stream()
+                .filter(i -> institutionId == null || Objects.equals(i.id(), institutionId))
+                .filter(i -> loc.isEmpty() || containsIgnoreCase(i.location(), loc))
+                .filter(i -> query.isEmpty() || containsIgnoreCase(i.name(), query)
+                        || containsIgnoreCase(i.location(), query)
+                        || (i.type() != null && containsIgnoreCase(i.type().name(), query)))
+                .filter(i -> category == null || i.serviceCategories().contains(category))
+                .sorted(java.util.Comparator.comparing(PublicInstitutionView::name, java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
 
-        List<InstitutionView> institutionOptions = approvedInstitutions.stream()
-                .map(this::toInstitutionView)
-                .sorted(java.util.Comparator.comparing(InstitutionView::name, java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
+        List<PublicInstitutionView> institutionOptions = approvedInstitutions.stream()
+                .sorted(java.util.Comparator.comparing(PublicInstitutionView::name, java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
 
         int total = serviceResults.size() + providerResults.size() + institutionResults.size();

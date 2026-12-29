@@ -64,6 +64,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Controller
 public class PageController {
@@ -194,16 +195,32 @@ public class PageController {
         return "pages/providers";
     }
 
+    @GetMapping("/institutions")
+    public String institutions(@RequestParam(required = false) String category, Model model) {
+        ServiceCategory selected = null;
+        if (category != null && !category.isBlank()) {
+            try {
+                selected = ServiceCategory.valueOf(category.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                selected = null;
+            }
+        }
+        model.addAttribute("category", selected);
+        model.addAttribute("categories", ServiceCategory.values());
+        model.addAttribute("institutions", catalogService.listPublicInstitutions(selected));
+        return "pages/institutions";
+    }
+
     @GetMapping("/category/{category}/institutions")
     public String institutionsByCategory(@PathVariable String category, Model model) {
         try {
             ServiceCategory selected = ServiceCategory.valueOf(category.toUpperCase(Locale.ROOT));
             model.addAttribute("category", selected);
-            var matches = catalogService.search("", selected, null, "", "", null, null, null, "", "name");
-            model.addAttribute("institutions", matches.institutions());
+            model.addAttribute("categories", ServiceCategory.values());
+            model.addAttribute("institutions", catalogService.listPublicInstitutions(selected));
             return "pages/institutions";
         } catch (IllegalArgumentException ex) {
-            return "redirect:/services";
+            return institutions(null, model);
         }
     }
 
@@ -236,6 +253,7 @@ public class PageController {
                             provider.hasAvailableSlots(), false, null, null));
             model.addAttribute("providerDirectoryEntry", directoryEntry);
             model.addAttribute("providerHasAvailability", provider.hasAvailableSlots());
+            model.addAttribute("providerSlots", catalogService.listAvailableSlots(providerId, institution));
             model.addAttribute("institutionContextId", provider.affiliation() == null ? null : institution);
             return "pages/provider-profile";
         } catch (Exception ex) {
@@ -377,12 +395,23 @@ public class PageController {
         return "redirect:/register";
     }
 
-    @GetMapping("/dashboard/provider")
-    public String providerDashboard(Authentication authentication, Model model) {
+    @GetMapping({"/dashboard/provider", "/dashboard/provider/{page}", "/dashboard/provider/availability/{page}"})
+    public String providerDashboard(Authentication authentication, Model model,
+                                    @org.springframework.web.bind.annotation.PathVariable(required = false) String page) {
         String username = authentication.getName();
         var me = profileService.me(username);
         if (me.accountType() != AccountType.INDEPENDENT_PROVIDER) {
             return "redirect:/dashboard";
+        }
+        String selectedPage = page == null ? "overview" : page;
+        if ("schedule".equals(selectedPage)) selectedPage = "availability-create";
+        if (List.of("create", "slots", "weekly", "blocked").contains(selectedPage)) {
+            selectedPage = "availability-" + selectedPage;
+        }
+        if (!List.of("overview", "appointments", "profile", "services", "availability-create",
+                "availability-slots", "availability-weekly", "availability-blocked", "reports").contains(selectedPage)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND);
         }
         var profile = providerManagementService.getOwnProviderProfile(username);
         var stats = providerManagementService.getOwnProviderStats(username);
@@ -396,6 +425,7 @@ public class PageController {
         if (stats.upcomingSlots() == 0) missingProfileItems.add("Availability");
         model.addAttribute("me", me);
         model.addAttribute("ui", roleVisibilityService.forUsername(username));
+        model.addAttribute("page", selectedPage);
         model.addAttribute("providerProfile", profile);
         model.addAttribute("providerStats", stats);
         model.addAttribute("missingProfileItems", missingProfileItems);
@@ -407,7 +437,12 @@ public class PageController {
     }
 
     @GetMapping("/verify")
-    public String verifyPage(@RequestParam Long challengeId, Model model) {
+    public String verifyPage(@RequestParam Long challengeId, Model model, RedirectAttributes redirectAttributes) {
+        if (!identityService.isVerificationEnabled()) {
+            redirectAttributes.addFlashAttribute("success", "auth.login.verification_disabled");
+            redirectAttributes.addFlashAttribute("localizedSuccess", true);
+            return "redirect:/login";
+        }
         model.addAttribute("challengeId", challengeId);
         return "auth/verify";
     }
@@ -424,12 +459,17 @@ public class PageController {
         }
         try {
             AuthRegistrationResponse registration = seekerRegistrationService.registerSeeker(request);
+            if (registration.challengeId() == null) {
+                redirectAttributes.addFlashAttribute("success", "auth.register.success_unverified");
+                redirectAttributes.addFlashAttribute("localizedSuccess", true);
+                return "redirect:/login";
+            }
             redirectAttributes.addFlashAttribute("success",
                     "Enter the verification code sent to your registered phone.");
             return "redirect:/verify?challengeId=" + registration.challengeId();
         } catch (IdentityNotificationException ex) {
-            redirectAttributes.addFlashAttribute("error",
-                    "Account verification delivery is unavailable. Please try again later.");
+            redirectAttributes.addFlashAttribute("error", "auth.delivery_unavailable");
+            redirectAttributes.addFlashAttribute("localizedError", true);
             redirectAttributes.addFlashAttribute("seeker", request);
             return "redirect:/register";
         } catch (RateLimitExceededException ex) {
@@ -488,9 +528,16 @@ public class PageController {
         if (me.accountType() == AccountType.MAIN_ADMIN) {
             return "redirect:/dashboard/admin";
         }
+        if (me.accountType() == AccountType.INDEPENDENT_PROVIDER) {
+            return "redirect:/dashboard/provider";
+        }
+        if (!accessService.usableMemberships(currentUserService.require(username)).isEmpty()) {
+            return "redirect:/dashboard/institution";
+        }
         RoleVisibilityView ui = roleVisibilityService.forUsername(username);
         model.addAttribute("me", me);
         model.addAttribute("ui", ui);
+        model.addAttribute("page", "overview");
         model.addAttribute("role", me.accountType().name());
         model.addAttribute("accountActive", currentUserService.require(username).isActive());
         model.addAttribute("notifications", notificationService.listMine(username));
@@ -546,8 +593,40 @@ public class PageController {
         return "dashboard/index";
     }
 
-    @GetMapping("/dashboard/institution")
-    public String institutionManagement(Authentication authentication, Model model) {
+    @GetMapping("/dashboard/{page:appointments|notifications|account}")
+    public String personalDashboardPage(@org.springframework.web.bind.annotation.PathVariable String page,
+                                        Authentication authentication, Model model) {
+        String username = authentication.getName();
+        var me = profileService.me(username);
+        RoleVisibilityView ui = roleVisibilityService.forUsername(username);
+        if (me.accountType() == AccountType.MAIN_ADMIN || me.accountType() == AccountType.GUEST) {
+            throw new ForbiddenException("Personal dashboard page is unavailable for this account");
+        }
+        if ("appointments".equals(page) && me.accountType() != AccountType.SEEKER) {
+            throw new ForbiddenException("Seeker appointment access is required");
+        }
+        model.addAttribute("me", me);
+        model.addAttribute("ui", ui);
+        model.addAttribute("page", page);
+        model.addAttribute("accountActive", currentUserService.require(username).isActive());
+        model.addAttribute("notifications", notificationService.listMine(username));
+        model.addAttribute("unreadCount", notificationService.unreadCount(username));
+        List<InstitutionMembership> memberships = accessService.usableMemberships(currentUserService.require(username));
+        if (!memberships.isEmpty()) {
+            InstitutionMembership membership = memberships.get(0);
+            model.addAttribute("activeInstitutionRoleLabel", membership.getRole().getName());
+            model.addAttribute("activeInstitutionPermissionLabels", accessService.permissions(membership).stream()
+                    .map(InstitutionPermission::getLabel).toList());
+        }
+        if ("appointments".equals(page)) {
+            model.addAttribute("bookings", bookingService.myBookings(username));
+        }
+        return "dashboard/index";
+    }
+
+    @GetMapping({"/dashboard/institution", "/dashboard/institution/{page}"})
+    public String institutionManagement(Authentication authentication, Model model,
+                                        @org.springframework.web.bind.annotation.PathVariable(required = false) String page) {
         String username = authentication.getName();
         var me = profileService.me(username);
         RoleVisibilityView ui = roleVisibilityService.forUsername(username);
@@ -560,31 +639,54 @@ public class PageController {
         InstitutionMembership membership = memberships.get(0);
         var institution = membership.getInstitution();
         Long institutionId = institution.getId();
-        boolean canManageProfile = ui.hasPermission(InstitutionPermission.INSTITUTION_PROFILE_MANAGE.name());
-        boolean canManageStaff = ui.hasPermission(InstitutionPermission.STAFF_MANAGE.name());
-        boolean canManageRoles = ui.hasPermission(InstitutionPermission.ROLE_MANAGE.name());
-        boolean canViewProviders = ui.institutionProviders();
-        boolean canCreateEditProviders = ui.hasPermission(InstitutionPermission.PROVIDER_MANAGE.name());
-        boolean canManageSchedules = ui.hasPermission(InstitutionPermission.SCHEDULE_MANAGE_ALL.name())
-                || ui.hasPermission(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED.name());
-        boolean canViewBookings = ui.hasPermission(InstitutionPermission.BOOKING_VIEW.name());
-        boolean canViewReports = ui.hasPermission(InstitutionPermission.REPORT_VIEW.name());
-        boolean canExportReports = ui.hasPermission(InstitutionPermission.REPORT_EXPORT.name());
-        boolean canViewAudit = ui.hasPermission(InstitutionPermission.AUDIT_VIEW.name());
-        boolean canDecideBookings = ui.hasPermission(InstitutionPermission.BOOKING_DECIDE.name());
-        boolean canCancelBookings = ui.hasPermission(InstitutionPermission.BOOKING_CANCEL.name());
+        Set<InstitutionPermission> membershipPermissions = accessService.permissions(membership);
+        boolean canManageProfile = membershipPermissions.contains(InstitutionPermission.INSTITUTION_PROFILE_MANAGE);
+        boolean canManageStaff = membershipPermissions.contains(InstitutionPermission.STAFF_MANAGE);
+        boolean canManageRoles = membershipPermissions.contains(InstitutionPermission.ROLE_MANAGE);
+        boolean canViewProviders = membershipPermissions.stream()
+                .anyMatch(InstitutionAccessService.PROVIDER_LIST_PERMISSIONS::contains);
+        boolean canCreateEditProviders = membershipPermissions.contains(InstitutionPermission.PROVIDER_MANAGE);
+        boolean canVerifyProviders = membershipPermissions.contains(InstitutionPermission.PROVIDER_VERIFY);
+        boolean canManageSchedules = membershipPermissions.contains(InstitutionPermission.SCHEDULE_MANAGE_ALL)
+                || membershipPermissions.contains(InstitutionPermission.SCHEDULE_MANAGE_ASSIGNED);
+        boolean canViewBookings = membershipPermissions.contains(InstitutionPermission.BOOKING_VIEW);
+        boolean canViewReports = membershipPermissions.contains(InstitutionPermission.REPORT_VIEW);
+        boolean canExportReports = membershipPermissions.contains(InstitutionPermission.REPORT_EXPORT);
+        boolean canViewAudit = membershipPermissions.contains(InstitutionPermission.AUDIT_VIEW);
+        boolean canDecideBookings = membershipPermissions.contains(InstitutionPermission.BOOKING_DECIDE);
+        boolean canCancelBookings = membershipPermissions.contains(InstitutionPermission.BOOKING_CANCEL);
         boolean canManageAppointments = canDecideBookings || canCancelBookings;
 
-        if (!(canManageProfile || canManageStaff || canManageRoles || canViewProviders
-                || canCreateEditProviders || canManageSchedules
-                || canViewBookings || canManageAppointments || canViewReports || canExportReports || canViewAudit)) {
-            return "redirect:/dashboard";
+        String selectedPage = page == null ? "overview" : page;
+        boolean permittedPage = switch (selectedPage) {
+            case "overview" -> true;
+            case "profile" -> canManageProfile;
+            case "staff" -> canManageStaff;
+            case "roles" -> canManageRoles;
+            case "providers" -> canViewProviders || canCreateEditProviders
+                    || canVerifyProviders;
+            case "services" -> canCreateEditProviders;
+            case "schedules" -> canManageSchedules && canViewProviders;
+            case "appointments" -> canViewBookings || canManageAppointments;
+            case "reports" -> canViewReports || canExportReports;
+            case "audit" -> canViewAudit;
+            default -> false;
+        };
+        if (!permittedPage) {
+            if (!List.of("overview", "profile", "staff", "roles", "providers", "services",
+                    "schedules", "appointments", "reports", "audit").contains(selectedPage)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND);
+            }
+            throw new ForbiddenException("Institution page permission is required");
         }
 
         model.addAttribute("me", me);
         model.addAttribute("ui", ui);
+        model.addAttribute("page", selectedPage);
         model.addAttribute("institutionId", institutionId);
         model.addAttribute("institutionName", institution.getName());
+        model.addAttribute("activeInstitutionRoleLabel", membership.getRole().getName());
         model.addAttribute("institutionDetails", new com.example.conversationHub.web.dto.InstitutionView(
                 institution.getId(),
                 institution.getName(),
@@ -605,6 +707,7 @@ public class PageController {
         model.addAttribute("canManageRoles", canManageRoles);
         model.addAttribute("canViewProviders", canViewProviders);
         model.addAttribute("canManageProviders", canCreateEditProviders);
+        model.addAttribute("canVerifyProviders", canVerifyProviders);
         model.addAttribute("canManageSchedules", canManageSchedules);
         model.addAttribute("canViewBookings", canViewBookings);
         model.addAttribute("canManageAppointments", canManageAppointments);
@@ -768,6 +871,15 @@ public class PageController {
         model.addAttribute("platformStats", reportingService.platformStats(username));
         model.addAttribute("auditLogs", adminQueryService.recentAuditLogs(username));
         return "admin/dashboard";
+    }
+
+    @GetMapping("/dashboard/admin/settings")
+    public String adminSettings(Authentication authentication, Model model) {
+        if (profileService.me(authentication.getName()).accountType() != AccountType.MAIN_ADMIN) {
+            throw new ForbiddenException("Main administrator access is required");
+        }
+        addAdminLayout(authentication.getName(), model);
+        return "admin/settings";
     }
 
     @GetMapping("/dashboard/admin/institutions")
@@ -1039,8 +1151,6 @@ public class PageController {
             return "redirect:/dashboard";
         }
         addAdminLayout(auth.getName(), model);
-        model.addAttribute("providerCategories", List.of(
-                ServiceCategory.COUNSELLING_COMFORTING, ServiceCategory.PASTORAL));
         return "admin/register-independent-provider";
     }
 
@@ -1050,7 +1160,6 @@ public class PageController {
                                                      @RequestParam String phone,
                                                      @RequestParam(required = false) String email,
                                                      @RequestParam LanguageCode languageCode,
-                                                     @RequestParam ServiceCategory category,
                                                      HttpServletResponse response,
                                                      Model model) {
         try {
@@ -1060,7 +1169,7 @@ public class PageController {
                 return "redirect:/dashboard";
             }
             var result = providerManagementService.registerIndependentProviderByAdmin(
-                    new AdminIndependentProviderRegistrationRequest(name, phone, email, languageCode, category),
+                    new AdminIndependentProviderRegistrationRequest(name, phone, email, languageCode),
                     auth.getName());
             response.setHeader("Cache-Control", "no-store");
             ra.addFlashAttribute("providerRegistration", result);

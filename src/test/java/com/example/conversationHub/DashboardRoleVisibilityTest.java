@@ -125,33 +125,28 @@ class DashboardRoleVisibilityTest {
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString();
 
-        assertThatContains(html,
-                        "Institution operations",
-                        "institutionProfileForm",
-                        "institutionStaffTitle",
-                        "staffCredentialDialog",
-                        "data-copy-staff-credentials",
-                        "data-copy-staff-password",
-                        "shown only once",
-                        "institutionRolesTitle",
-                        "createProviderForm",
-                        "providerList",
-                        "Provider schedules",
-                        "Institution appointments",
-                        "Pending reschedule requests",
-                        "Institution reports",
-                        "Institution audit log",
-                        "institution-management.js",
-                        "institutionSidebarMenu",
-                        "institutionSidebarToggle",
-                        "institutionSidebarSubmenu",
-                        "data-institution-operation-link=\"staff\"",
-                        "data-institution-operation-link=\"roles\"",
-                        "data-institution-operation-link=\"providers\"",
-                        "data-institution-operation-link=\"appointments\"",
-                        "data-institution-operation-link=\"reports\"",
-                        "data-institution-operation-link=\"audit\"",
-                        "data-nav-route=\"/dashboard/institution\"");
+        assertThatContains(html, "institutionOverviewTitle", "institutionSidebarMenu",
+                "institutionSidebarToggle", "institutionSidebarSubmenu",
+                "data-nav-route=\"/dashboard/institution\"",
+                "data-nav-route=\"/dashboard/institution/profile\"",
+                "data-nav-route=\"/dashboard/institution/staff\"");
+        assertThatDoesNotContain(html, "institutionProfileForm", "institutionStaffTitle",
+                "institutionRolesTitle", "createProviderForm", "Provider schedules",
+                "Institution appointments", "Institution reports", "Institution audit log");
+
+        String profileHtml = mockMvc.perform(get("/dashboard/institution/profile")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(profileHtml, "institutionProfileForm");
+        assertThatDoesNotContain(profileHtml, "institutionStaffTitle", "institutionRolesTitle",
+                "createProviderForm", "institutionBookings");
+
+        String staffHtml = mockMvc.perform(get("/dashboard/institution/staff")
+                        .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(staffHtml, "institutionStaffTitle", "staffCredentialDialog", "newStaffRole");
+        assertThatDoesNotContain(staffHtml, "institutionProfileForm", "institutionRolesTitle",
+                "createProviderForm", "institutionBookings");
 
         mockMvc.perform(get("/api/institutions/{institutionId}/audit-logs", institutionId)
                         .with(user(managerPhone).roles(AccountType.CENTER_MANAGER.name())))
@@ -204,7 +199,7 @@ class DashboardRoleVisibilityTest {
 
     private void assertReportControls(String staffPhone, boolean canView, boolean canExport) throws Exception {
         dashboard(staffPhone); // Finish the one-time password flow before opening institution workspace.
-        String html = mockMvc.perform(get("/dashboard/institution")
+        String html = mockMvc.perform(get("/dashboard/institution/reports")
                         .with(user(staffPhone).roles(userRepository.findByPhone(staffPhone).orElseThrow()
                                 .getAccountType().name())))
                 .andExpect(status().isOk())
@@ -244,7 +239,7 @@ class DashboardRoleVisibilityTest {
         staffService.verify(institutionId, coordinatorId, managerPhone);
         accountService.completeRequiredPasswordChange(coordinatorPhone, "StrongPass123!");
 
-        String html = mockMvc.perform(get("/dashboard/institution")
+        String html = mockMvc.perform(get("/dashboard/institution/staff")
                         .with(user(coordinatorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -277,16 +272,13 @@ class DashboardRoleVisibilityTest {
         staffService.verify(institutionId, editorId, managerPhone);
         accountService.completeRequiredPasswordChange(editorPhone, "StrongPass123!");
 
-        String html = mockMvc.perform(get("/dashboard/institution")
+        String html = mockMvc.perform(get("/dashboard/institution/profile")
                         .with(user(editorPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThatContains(html, "institutionProfileForm", "data-nav-route=\"/dashboard/institution\"",
-                "data-institution-operation-link=\"profile\"");
+        assertThatContains(html, "institutionProfileForm", "data-nav-route=\"/dashboard/institution/profile\"");
         assertThatDoesNotContain(html, "institutionStaffTitle", "institutionRolesTitle",
-                "createProviderForm", "scheduleTitle", "appointmentsTitle",
-                "data-institution-operation-link=\"staff\"",
-                "data-institution-operation-link=\"roles\"");
+                "createProviderForm", "scheduleTitle", "appointmentsTitle");
     }
 
     @Test
@@ -324,7 +316,9 @@ class DashboardRoleVisibilityTest {
         assertThat(userRepository.findByPhone(staffPhone).orElseThrow().isMustChangePassword()).isFalse();
         mockMvc.perform(get("/dashboard")
                         .with(user(staffPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
-                .andExpect(status().isOk());
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .redirectedUrl("/dashboard/institution"));
     }
 
     @Test
@@ -390,8 +384,8 @@ class DashboardRoleVisibilityTest {
 
         assertThatContains(html,
                 "id=\"seeker-dashboard\"",
-                "data-nav-hash=\"my-appointments\"",
-                "data-nav-hash=\"account-settings\"",
+                "data-nav-route=\"/dashboard/appointments\"",
+                "data-nav-route=\"/dashboard/account\"",
                 "id=\"profileMenuToggle\"",
                 "id=\"profileMenuPanel\"",
                 "Search services",
@@ -404,6 +398,26 @@ class DashboardRoleVisibilityTest {
                 "id=\"workspace-audit\"",
                 "id=\"workspace-manage\"",
                 "data-nav-hash=\"workspace-audit\"");
+
+        String appointments = mockMvc.perform(get("/dashboard/appointments")
+                        .with(user(seekerPhone).roles(AccountType.SEEKER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(appointments, "seekerAppointmentList", "seekerAppointmentSearch",
+                "seekerAppointmentStatus", "seekerRescheduleDialog");
+        assertThatDoesNotContain(appointments, "seekerUpcomingPreview", "seeker-notifications-title",
+                "seeker-settings-title");
+
+        String notifications = mockMvc.perform(get("/dashboard/notifications")
+                        .with(user(seekerPhone).roles(AccountType.SEEKER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(notifications, "seeker-notifications-title", "notification-center.js");
+        assertThatDoesNotContain(notifications, "seekerAppointmentList", "seeker-profile-title");
+
+        String account = mockMvc.perform(get("/dashboard/account")
+                        .with(user(seekerPhone).roles(AccountType.SEEKER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(account, "seeker-profile-title", "seeker-settings-title");
+        assertThatDoesNotContain(account, "seekerAppointmentList", "seeker-notifications-title");
     }
 
     @Test
@@ -502,22 +516,25 @@ class DashboardRoleVisibilityTest {
 
         String html = dashboard(viewerPhone);
 
-        assertThatContains(html,
-                "id=\"workspace-bookings\"",
-                "id=\"workspace-institution-providers\"",
-                "data-nav-hash=\"workspace-institution-providers\"",
-                "Permissions granted by your role",
-                "Appointments: view",
-                "Appointment Viewer",
-                "Alpha Provider");
+        assertThatContains(html, "institutionOverviewTitle",
+                "data-nav-route=\"/dashboard/institution/appointments\"",
+                "Appointment Viewer");
         assertThatDoesNotContain(html,
-                "Beta Provider",
+                "Alpha Provider", "Beta Provider", "institutionBookings",
                 "id=\"workspace-pending-institutions\"",
                 "id=\"workspace-audit\"",
-                "Appointments: decisions",
-                "/dashboard/bookings/" + bookingOne + "/approve",
-                "/dashboard/bookings/" + bookingOne + "/reject",
-                "/dashboard/bookings/" + bookingTwo + "/approve");
+                "Appointments: decisions");
+
+        String appointments = mockMvc.perform(get("/dashboard/institution/appointments")
+                        .with(user(viewerPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(appointments, "appointmentsTitle", "institutionBookings",
+                "data-can-view-bookings=\"true\"", "data-can-decide-bookings=\"false\"");
+        assertThatDoesNotContain(appointments, "institutionProfileForm", "institutionStaffTitle",
+                "institutionRolesTitle", "createProviderForm");
+        mockMvc.perform(get("/dashboard/institution/roles")
+                        .with(user(viewerPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -540,18 +557,18 @@ class DashboardRoleVisibilityTest {
 
         String html = dashboard(officerPhone);
 
-        assertThatContains(html,
-                "id=\"workspace-bookings\"",
-                "id=\"workspace-institution-providers\"",
-                "data-nav-hash=\"workspace-institution-providers\"",
-                "Alpha Provider",
-                "/dashboard/bookings/" + bookingOne + "/approve",
-                "/dashboard/bookings/" + bookingOne + "/reject");
+        assertThatContains(html, "institutionOverviewTitle",
+                "data-nav-route=\"/dashboard/institution/appointments\"");
         assertThatDoesNotContain(html,
-                "Beta Provider",
-                "/dashboard/bookings/" + bookingTwo + "/approve",
-                "id=\"workspace-pending-institutions\"",
-                "id=\"workspace-audit\"");
+                "Alpha Provider", "Beta Provider", "institutionBookings",
+                "id=\"workspace-pending-institutions\"", "id=\"workspace-audit\"");
+        String appointmentPage = mockMvc.perform(get("/dashboard/institution/appointments")
+                        .with(user(officerPhone).roles(AccountType.APPOINTMENT_OFFICER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThatContains(appointmentPage, "appointmentsTitle", "institutionBookings",
+                "data-can-view-bookings=\"true\"", "data-can-decide-bookings=\"true\"");
+        assertThatDoesNotContain(appointmentPage, "institutionProfileForm", "institutionStaffTitle",
+                "institutionRolesTitle", "createProviderForm");
     }
 
     @Test
@@ -563,28 +580,21 @@ class DashboardRoleVisibilityTest {
         String html = dashboard(managerPhone);
 
         assertThatContains(html,
-                "id=\"workspace-bookings\"",
-                "id=\"workspace-institution-providers\"",
-                "id=\"workspace-account\"",
-                "id=\"workspace-account\" hidden",
-                "id=\"workspace-notifications\" hidden",
+                "institutionOverviewTitle",
                 "id=\"profileMenuToggle\"",
                 "id=\"profileMenuPanel\"",
                 "class=\"profile-menu-link\"",
                 "Log out",
-                "data-nav-hash=\"workspace-account\"",
-                "Appointments: decisions",
-                "Reports: view");
+                "data-nav-route=\"/dashboard/account\"");
         assertThatDoesNotContain(html,
-                "Institution functions",
-                "Open institution operations",
                 "app-sidebar-logout",
                 "Search services",
                 "data-nav-route=\"/providers\"",
                 "id=\"workspace-pending-institutions\"",
                 "id=\"workspace-pending-providers\"",
                 "id=\"workspace-manage\"",
-                "id=\"workspace-audit\"");
+                "id=\"workspace-audit\"", "institutionBookings",
+                "institutionProfileForm", "institutionStaffTitle");
     }
 
     @Test
@@ -621,10 +631,16 @@ class DashboardRoleVisibilityTest {
             accountService.completeRequiredPasswordChange(phone, generatedStaffPasswords.remove(phone));
         }
         AccountType accountType = accountUser.getAccountType();
-        String html = mockMvc.perform(get("/dashboard").with(user(phone).roles(accountType.name())))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return html;
+        var request = user(phone).roles(accountType.name());
+        var firstResponse = mockMvc.perform(get("/dashboard").with(request))
+                .andReturn().getResponse();
+        if (firstResponse.getStatus() >= 300 && firstResponse.getStatus() < 400) {
+            String location = firstResponse.getRedirectedUrl();
+            return mockMvc.perform(get(location).with(request))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+        }
+        return firstResponse.getContentAsString();
     }
 
     private void assertThatContains(String html, String... fragments) {

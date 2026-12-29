@@ -8,7 +8,8 @@
             <p class="mt-3 mx-auto max-w-2xl text-ink/65" th:text="#{auth.register.subtitle}">Register as a Seeker to discover institutions, find service providers, and request appointments through Conversation Hub.</p>
         </header>
 
-        <div th:if="${error}" th:text="${error}" class="mb-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></div>
+        <div th:if="${error}" th:text="${localizedError} ? #messages.msg(error) : error" class="mb-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert"></div>
+        <div th:if="${!identityVerificationEnabled}" th:text="#{auth.register.verification_disabled_note}" class="mb-6 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800" role="status"></div>
 
         <section class="brand-panel mb-6 rounded-3xl p-6 text-white shadow-soft fade-up-delay" aria-labelledby="registrationTrustHeading">
             <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -30,7 +31,7 @@
                     </div>
                     <div>
                         <h2 class="font-display text-2xl" th:text="#{auth.register.seeker}">Seeker account</h2>
-                        <p class="text-sm text-ink/55" th:text="#{auth.register.seeker.desc}">A verified account is required before requesting appointments.</p>
+                        <p class="text-sm text-ink/55" th:text="#{auth.register.seeker.desc}">Create a Seeker account to request appointments.</p>
                     </div>
                 </div>
 
@@ -96,7 +97,7 @@
                         </label>
                         <p class="field-error mt-1 text-xs text-red-600" th:if="${#fields.hasErrors('consentGiven')}" th:errors="*{consentGiven}"></p>
                     </div>
-                    <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70" th:text="#{auth.register.browseNote}">A verified account is required before requesting appointments. You can browse publicly available institutions, providers and services without registering.</p>
+                    <p class="rounded-xl bg-brand/5 px-4 py-3 text-sm leading-relaxed text-ink/70" th:text="#{auth.register.browseNote}">You can browse publicly available institutions, providers and services without registering.</p>
                     <button type="submit" class="btn-primary w-full rounded-2xl px-5 py-3.5 font-semibold" th:text="#{auth.register.submit}">Create Seeker Account</button>
                 </form>
                 <p class="mt-6 text-sm text-ink/65">

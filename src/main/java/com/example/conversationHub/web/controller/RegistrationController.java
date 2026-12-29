@@ -48,7 +48,9 @@ public class RegistrationController {
     public ResponseEntity<ApiResponse> registerSeeker(@Valid @RequestBody RegisterSeekerRequest request) {
         AuthRegistrationResponse result = registrationService.registerWithVerification(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(message("register.success"), result));
+                .body(ApiResponse.ok(result.challengeId() == null
+                        ? message("auth.register.success_unverified")
+                        : message("register.success"), result));
     }
 
     @PostMapping("/verify")
@@ -66,7 +68,9 @@ public class RegistrationController {
     @PostMapping("/forgot-password")
     public ApiResponse forgotPassword(@Valid @RequestBody AuthForgotPasswordRequest request) {
         identityService.forgotPassword(request.resolvedIdentifier());
-        return ApiResponse.ok(message("auth.password_reset_requested"), null);
+        return ApiResponse.ok(identityService.isVerificationEnabled()
+                ? message("auth.password_reset_requested")
+                : message("auth.password_reset_unavailable"), null);
     }
 
     @PostMapping("/reset-password")
