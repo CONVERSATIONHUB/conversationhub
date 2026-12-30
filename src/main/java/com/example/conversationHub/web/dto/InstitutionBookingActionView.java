@@ -22,7 +22,8 @@ public record InstitutionBookingActionView(
         return new InstitutionBookingActionView(
                 booking.getId(), booking.getStatus(),
                 booking.getProvider() == null ? null : booking.getProvider().getName(),
-                booking.getService() == null ? null : booking.getService().getServiceType(),
+                booking.getProviderOffering() != null ? booking.getProviderOffering().getName()
+                        : booking.getService() == null ? null : booking.getService().getServiceType(),
                 booking.getSlot() == null ? null : booking.getSlot().getStartTime(),
                 booking.getSlot() == null ? null : booking.getSlot().getEndTime(),
                 booking.getExpiresAt(), canDecide, canCancel);

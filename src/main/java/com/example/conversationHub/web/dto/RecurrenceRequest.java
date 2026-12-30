@@ -31,7 +31,6 @@ public record RecurrenceRequest(
         @NotNull(message = "Valid from date is required")
         LocalDate validFrom,
 
-        @NotNull(message = "Valid until date is required")
         LocalDate validUntil
 ) {
 
@@ -42,6 +41,6 @@ public record RecurrenceRequest(
 
     @AssertTrue(message = "Valid until must not be before valid from")
     public boolean isDateRangeValid() {
-        return validFrom != null && validUntil != null && !validUntil.isBefore(validFrom);
+        return validFrom != null && (validUntil == null || !validUntil.isBefore(validFrom));
     }
 }

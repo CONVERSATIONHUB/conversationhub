@@ -15,4 +15,15 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity, Long> {
     List<ServiceEntity> findByCategoryAndActiveTrue(ServiceCategory category);
 
     Optional<ServiceEntity> findByCategoryAndServiceType(ServiceCategory category, String serviceType);
+
+    List<ServiceEntity> findByInstitution_Id(Long institutionId);
+
+    List<ServiceEntity> findByInstitution_IdAndActiveTrue(Long institutionId);
+
+    Optional<ServiceEntity> findByIdAndInstitution_Id(Long id, Long institutionId);
+
+    boolean existsByInstitution_IdAndServiceTypeIgnoreCase(Long institutionId, String serviceType);
+
+    boolean existsByInstitution_IdAndServiceTypeIgnoreCaseAndIdNot(
+            Long institutionId, String serviceType, Long id);
 }

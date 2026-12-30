@@ -22,9 +22,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     }
 
     @Query("""
-            select s.category as category, b.status as status, count(b) as count
-            from Booking b join b.service s
-            group by s.category, b.status
+            select coalesce(s.category, o.category) as category, b.status as status, count(b) as count
+            from Booking b left join b.service s left join b.providerOffering o
+            group by coalesce(s.category, o.category), b.status
             """)
     List<CategoryStatusCount> countByServiceCategoryAndStatus();
 

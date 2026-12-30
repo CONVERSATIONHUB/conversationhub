@@ -21,6 +21,7 @@ import com.example.conversationHub.service.IdentityService;
 import com.example.conversationHub.service.InvalidIdentityTokenException;
 import com.example.conversationHub.service.InstitutionAccessService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionServiceCatalogService;
 import com.example.conversationHub.service.NotificationService;
 import com.example.conversationHub.service.ProfileService;
 import com.example.conversationHub.service.ProviderManagementService;
@@ -86,6 +87,7 @@ public class PageController {
     private final ReportingService reportingService;
     private final UserAdminService userAdminService;
     private final StaffService staffService;
+    private final InstitutionServiceCatalogService serviceCatalogService;
 
     public PageController(PublicCatalogService catalogService,
                           BookingService bookingService,
@@ -103,7 +105,8 @@ public class PageController {
                           WebRoleVisibilityService roleVisibilityService,
                           ReportingService reportingService,
                           UserAdminService userAdminService,
-                          StaffService staffService) {
+                          StaffService staffService,
+                          InstitutionServiceCatalogService serviceCatalogService) {
         this.catalogService = catalogService;
         this.bookingService = bookingService;
         this.profileService = profileService;
@@ -121,6 +124,7 @@ public class PageController {
         this.reportingService = reportingService;
         this.userAdminService = userAdminService;
         this.staffService = staffService;
+        this.serviceCatalogService = serviceCatalogService;
     }
 
     @GetMapping("/")
@@ -264,6 +268,7 @@ public class PageController {
     @GetMapping("/appointment/request/{providerId}")
     public String appointmentRequestPrompt(@PathVariable Long providerId,
                                            @RequestParam(required = false) Long institution,
+                                           @RequestParam(required = false) Long offering,
                                            Authentication authentication,
                                            HttpSession session,
                                            Model model) {
@@ -271,11 +276,10 @@ public class PageController {
             var provider = catalogService.getProviderDetail(providerId, institution);
             if (authentication != null && authentication.isAuthenticated()
                     && !"anonymousUser".equals(authentication.getPrincipal())) {
-                return "redirect:/book/" + providerId
-                        + (institution == null ? "" : "?institution=" + institution);
+                return "redirect:/book/" + providerId + bookingQuery(institution, offering);
             }
             session.setAttribute("conversationHubAppointmentTarget", "/book/" + providerId
-                    + (institution == null ? "" : "?institution=" + institution));
+                    + bookingQuery(institution, offering));
             model.addAttribute("provider", provider);
             return "pages/appointment-sign-in";
         } catch (Exception ex) {
@@ -404,12 +408,16 @@ public class PageController {
             return "redirect:/dashboard";
         }
         String selectedPage = page == null ? "overview" : page;
-        if ("schedule".equals(selectedPage)) selectedPage = "availability-create";
-        if (List.of("create", "slots", "weekly", "blocked").contains(selectedPage)) {
-            selectedPage = "availability-" + selectedPage;
+        if ("schedules".equals(selectedPage)) selectedPage = "working-schedule";
+        if (List.of("schedule", "weekly", "working-schedules").contains(selectedPage)) {
+            selectedPage = "working-schedule";
+        } else if (List.of("create", "slots", "availability-slots").contains(selectedPage)) {
+            selectedPage = "availability";
+        } else if (List.of("blocked", "availability-blocked", "unavailable-dates").contains(selectedPage)) {
+            selectedPage = "unavailable";
         }
-        if (!List.of("overview", "appointments", "profile", "services", "availability-create",
-                "availability-slots", "availability-weekly", "availability-blocked", "reports").contains(selectedPage)) {
+        if (!List.of("overview", "appointments", "profile", "services", "working-schedule",
+                "availability", "unavailable", "reports").contains(selectedPage)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.NOT_FOUND);
         }
@@ -611,6 +619,9 @@ public class PageController {
         model.addAttribute("accountActive", currentUserService.require(username).isActive());
         model.addAttribute("notifications", notificationService.listMine(username));
         model.addAttribute("unreadCount", notificationService.unreadCount(username));
+        if (me.accountType() == AccountType.INDEPENDENT_PROVIDER && "account".equals(page)) {
+            model.addAttribute("ownProviderProfile", providerManagementService.getOwnProviderProfile(username));
+        }
         List<InstitutionMembership> memberships = accessService.usableMemberships(currentUserService.require(username));
         if (!memberships.isEmpty()) {
             InstitutionMembership membership = memberships.get(0);
@@ -620,6 +631,14 @@ public class PageController {
         }
         if ("appointments".equals(page)) {
             model.addAttribute("bookings", bookingService.myBookings(username));
+        }
+        if (me.accountType() == AccountType.INDEPENDENT_PROVIDER) {
+            if ("account".equals(page)) {
+                return "dashboard/provider-account";
+            }
+            if ("notifications".equals(page)) {
+                return "dashboard/provider-notifications";
+            }
         }
         return "dashboard/index";
     }
@@ -666,7 +685,7 @@ public class PageController {
             case "providers" -> canViewProviders || canCreateEditProviders
                     || canVerifyProviders;
             case "services" -> canCreateEditProviders;
-            case "schedules" -> canManageSchedules && canViewProviders;
+            case "working-schedule", "availability", "unavailable" -> canManageSchedules && canViewProviders;
             case "appointments" -> canViewBookings || canManageAppointments;
             case "reports" -> canViewReports || canExportReports;
             case "audit" -> canViewAudit;
@@ -674,7 +693,7 @@ public class PageController {
         };
         if (!permittedPage) {
             if (!List.of("overview", "profile", "staff", "roles", "providers", "services",
-                    "schedules", "appointments", "reports", "audit").contains(selectedPage)) {
+                    "working-schedule", "availability", "unavailable", "appointments", "reports", "audit").contains(selectedPage)) {
                 throw new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND);
             }
@@ -718,10 +737,13 @@ public class PageController {
         model.addAttribute("canViewAudit", canViewAudit);
         if (canCreateEditProviders) {
             model.addAttribute("institutionalServices",
-                    serviceRepository.findByActiveTrue().stream()
-                            .filter(service -> service.getCategory() == ServiceCategory.INSTITUTIONAL
-                                    || service.getCategory() == ServiceCategory.HEALTHCARE)
-                            .toList());
+                    serviceCatalogService.listAssignable(institutionId, username));
+            model.addAttribute("institutionServiceCategories",
+                    serviceCatalogService.categories(institutionId, username));
+        }
+        if ("services".equals(selectedPage)) {
+            model.addAttribute("institutionOwnedServices",
+                    serviceCatalogService.list(institutionId, username));
         }
         if (canViewReports) {
             model.addAttribute("institutionStats",
@@ -761,6 +783,7 @@ public class PageController {
     @GetMapping("/book/{providerId}")
     public String book(@PathVariable Long providerId,
                        @RequestParam(required = false) Long institution,
+                       @RequestParam(required = false) Long offering,
                        Authentication authentication, Model model, RedirectAttributes ra) {
         var me = profileService.me(authentication.getName());
         if (me.accountType() != AccountType.SEEKER) {
@@ -768,14 +791,16 @@ public class PageController {
             return "redirect:/dashboard";
         }
         try {
-            catalogService.getProviderDetail(providerId, institution);
+            var provider = catalogService.getProviderDetail(providerId, institution);
             model.addAttribute("providerId", providerId);
+            model.addAttribute("provider", provider);
+            model.addAttribute("offerings", provider.offerings());
             model.addAttribute("slots", catalogService.listAvailableSlots(providerId, institution));
             model.addAttribute("institutionContextId", institution);
         } catch (IllegalArgumentException ex) {
             return "redirect:/providers";
         }
-        model.addAttribute("booking", new CreateBookingRequest(providerId, null, "", false, "", ""));
+        model.addAttribute("booking", new CreateBookingRequest(providerId, null, offering, "", false, "", ""));
         return "pages/booking";
     }
 
@@ -783,6 +808,7 @@ public class PageController {
     public String submitBooking(Authentication authentication,
                                 @Valid @ModelAttribute("booking") CreateBookingRequest request,
                                 BindingResult bindingResult,
+                                @RequestParam(required = false) Long institution,
                                 RedirectAttributes redirectAttributes) {
         var me = profileService.me(authentication.getName());
         if (me.accountType() != AccountType.SEEKER) {
@@ -791,16 +817,23 @@ public class PageController {
         }
         if (bindingResult.hasErrors()) {
             redirectAttributes.addFlashAttribute("error", "Please check the booking details.");
-            return "redirect:/book/" + request.providerId();
+            return "redirect:/book/" + request.providerId() + bookingQuery(institution, request.offeringId());
         }
         try {
             bookingService.requestBooking(authentication.getName(), request);
             redirectAttributes.addFlashAttribute("success", "Booking request submitted.");
         } catch (Exception ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
-            return "redirect:/book/" + request.providerId();
+            return "redirect:/book/" + request.providerId() + bookingQuery(institution, request.offeringId());
         }
         return "redirect:/dashboard";
+    }
+
+    private String bookingQuery(Long institution, Long offering) {
+        List<String> parameters = new java.util.ArrayList<>();
+        if (institution != null) parameters.add("institution=" + institution);
+        if (offering != null) parameters.add("offering=" + offering);
+        return parameters.isEmpty() ? "" : "?" + String.join("&", parameters);
     }
 
     @PostMapping("/dashboard/bookings/{id}/approve")

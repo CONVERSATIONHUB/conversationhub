@@ -193,8 +193,15 @@
     <div th:if="${success and page == 'overview'}" th:text="${success}" class="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700"></div>
     <div th:if="${error and page == 'overview'}" th:text="${error}" class="mt-6 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"></div>
 
-    <div class="mt-8 grid gap-6 xl:grid-cols-3" th:if="${page == 'overview' or page == 'notifications' or page == 'account'}">
-        <div class="space-y-6 xl:col-span-2">
+    <header class="mt-8 mb-6" th:if="${page == 'notifications' or page == 'account'}">
+        <p class="section-badge" th:text="${ui.institutionRoleLabel != null ? ui.institutionRoleLabel : me.accountType}">ACCOUNT</p>
+        <h1 class="font-display mt-3 text-3xl text-ink sm:text-4xl"
+            th:text="${page == 'notifications' ? #messages.msg('dashboard.notifications') : #messages.msg('dashboard.account')}">Account</h1>
+    </header>
+
+    <div th:class="${page == 'overview' ? 'mt-8 grid gap-6 xl:grid-cols-3' : 'grid gap-6'}"
+         th:if="${page == 'overview' or page == 'notifications' or page == 'account'}">
+        <div class="space-y-6 xl:col-span-2" th:if="${page == 'overview'}">
             <section id="workspace-bookings" th:if="${ui.bookings and page == 'overview'}" class="glass rounded-[2rem] p-6 sm:p-7 fade-up-delay" aria-labelledby="providerBookingHeading">
                 <div class="flex items-center justify-between gap-4 mb-5">
                     <h2 id="providerBookingHeading" class="font-display text-2xl" th:text="#{dashboard.bookings}">Bookings</h2>
@@ -268,31 +275,6 @@
         </div>
 
         <div class="space-y-6">
-            <div id="workspace-notifications" th:if="${(ui.ownProvider or ui.institutionStaff) and page == 'notifications'}" class="glass scroll-mt-24 rounded-[2rem] p-6 fade-up-delay-2" data-notification-center
-                 th:attr="data-notification-marking=#{notifications.marking},data-notification-marked-read=#{notifications.markedRead},data-notification-marked-all=#{notifications.markedAllRead},data-notification-error=#{notifications.updateError},data-notification-csrf-error=#{notifications.csrfError}">
-                <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-display text-2xl" th:text="#{dashboard.notifications}">Notifications</h2>
-                    <button type="button" class="btn-soft rounded-xl px-4 py-2 text-sm font-semibold" data-mark-all-read th:disabled="${unreadCount == 0}" th:text="#{notifications.markAllRead}">Mark all as read</button>
-                </div>
-                <div class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
-                    <div th:each="n : ${notifications}" data-notification-card th:attr="data-notification-read=${n.read}" class="seeker-notification rounded-2xl border p-4 transition"
-                         th:classappend="${n.read} ? 'border-ink/5 bg-cream/50' : 'border-brand/15 bg-brand/[0.04]'">
-                        <div class="flex gap-3">
-                            <div class="seeker-unread-dot mt-0.5 h-2 w-2 shrink-0 rounded-full" aria-hidden="true" th:classappend="${n.read} ? 'bg-ink/20' : 'bg-brand'"></div>
-                            <div>
-                                <div class="text-sm text-ink/85 leading-relaxed" th:text="${n.message}">Notification</div>
-                                <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink/45">
-                                    <span th:text="${#temporals.format(n.createdAt, 'dd MMM yyyy, HH:mm')}">Date</span>
-                                </div>
-                            </div>
-                            <button th:if="${!n.read}" type="button" class="seeker-mark-read ml-auto self-start" th:attr="data-mark-read=${n.id}" th:text="#{seeker.notifications.markRead}">Mark as read</button>
-                        </div>
-                    </div>
-                    <div th:if="${#lists.isEmpty(notifications)}" class="text-sm text-ink/50 py-4 text-center" th:text="#{dashboard.noNotifications}">No notifications yet.</div>
-                </div>
-                <div class="seeker-notification-feedback mt-3 text-sm" data-notification-feedback role="status" aria-live="polite"></div>
-            </div>
-
             <div id="workspace-account" th:if="${ui.account and page == 'account'}" class="brand-panel scroll-mt-24 rounded-[2rem] p-6 text-white shadow-soft">
                 <h2 class="font-display text-2xl" th:text="#{dashboard.account}">Account</h2>
                 <div class="mt-5 space-y-3 text-sm">
@@ -325,5 +307,6 @@
     <div th:if="${!ui.bookings and !ui.institutionProviders and !ui.pendingApprovals and !ui.adminManage and !ui.audit and !ui.institutionManage and !ui.hasPermission('REPORT_EXPORT')}"
          class="glass rounded-[2rem] p-6 text-sm text-ink/60" th:text="#{dashboard.noWorkspaceAccess}">No workspace sections are available for your current role.</div>
 </section>
+
 </div>
 </html>

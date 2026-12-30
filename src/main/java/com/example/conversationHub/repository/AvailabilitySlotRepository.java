@@ -31,4 +31,14 @@ public interface AvailabilitySlotRepository extends JpaRepository<AvailabilitySl
 
     boolean existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThanAndIdNot(
             Long providerId, LocalDateTime endTime, LocalDateTime startTime, Long excludedSlotId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from AvailabilitySlot s where s.provider.id = :providerId "
+            + "and s.startTime < :endTime and s.endTime > :startTime")
+    List<AvailabilitySlot> findOverlappingForUpdate(@Param("providerId") Long providerId,
+                                                    @Param("startTime") LocalDateTime startTime,
+                                                    @Param("endTime") LocalDateTime endTime);
+
+    List<AvailabilitySlot> findByRecurrenceIdAndStartTimeGreaterThanEqual(
+            Long recurrenceId, LocalDateTime startTime);
 }

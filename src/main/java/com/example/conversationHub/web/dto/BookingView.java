@@ -72,7 +72,8 @@ public record BookingView(
                 booking.getId(),
                 booking.getStatus(),
                 provider == null ? null : provider.getName(),
-                service == null ? null : service.getServiceType(),
+                booking.getProviderOffering() != null ? booking.getProviderOffering().getName()
+                        : service == null ? null : service.getServiceType(),
                 start,
                 slot == null ? null : slot.getEndTime(),
                 booking.getAttendeeName(),
@@ -87,7 +88,9 @@ public record BookingView(
                 includeSeekerContact && seeker != null ? seeker.getPhone() : null,
                 includeSeekerContact && seeker != null ? seeker.getEmail() : null,
                 includeSeekerContact ? booking.getMessage() : null,
-                service == null || service.getCategory() == null ? null : service.getCategory().name(),
+                booking.getProviderOffering() != null && booking.getProviderOffering().getCategory() != null
+                        ? booking.getProviderOffering().getCategory().name()
+                        : service == null || service.getCategory() == null ? null : service.getCategory().name(),
                 currentDay,
                 provider == null || provider.getNoShowRule() == null ? null : provider.getNoShowRule(),
                 provider == null || provider.getMinLeadTimeHours() == null ? 0 : provider.getMinLeadTimeHours(),

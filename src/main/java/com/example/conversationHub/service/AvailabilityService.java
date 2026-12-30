@@ -48,7 +48,7 @@ public class AvailabilityService {
 
     public Long createSlot(Long providerId, String username, SlotRequest request) {
         AppUser actor = currentUserService.require(username);
-        Provider provider = requireManagedProvider(actor, providerId);
+        Provider provider = lockManagedProvider(actor, providerId);
         validateSlotRequest(providerId, request, null);
 
         AvailabilitySlot slot = new AvailabilitySlot();
@@ -63,7 +63,7 @@ public class AvailabilityService {
 
     public void updateSlot(Long providerId, Long slotId, String username, SlotRequest request) {
         AppUser actor = currentUserService.require(username);
-        Provider provider = requireManagedProvider(actor, providerId);
+        Provider provider = lockManagedProvider(actor, providerId);
         AvailabilitySlot slot = requireSlotForUpdate(provider, slotId);
         validateSlotRequest(providerId, request, slotId);
 
@@ -88,7 +88,7 @@ public class AvailabilityService {
 
     public void setBlocked(Long providerId, Long slotId, String username, boolean blocked) {
         AppUser actor = currentUserService.require(username);
-        Provider provider = requireManagedProvider(actor, providerId);
+        Provider provider = lockManagedProvider(actor, providerId);
         AvailabilitySlot slot = requireSlotForUpdate(provider, slotId);
         if (blocked && slot.getBookedCount() > 0) {
             throw new IllegalStateException(
@@ -119,9 +119,8 @@ public class AvailabilityService {
         if (!request.startTime().isAfter(LocalDateTime.now())) {
             throw new IllegalArgumentException("Slot start time must be in the future");
         }
-        if (blockedDateRepository.existsByProviderIdAndBlockedDate(
-                providerId, request.startTime().toLocalDate())) {
-            throw new IllegalArgumentException("Cannot create or move availability onto an unavailable date");
+        if (isBlockedPeriod(providerId, request.startTime(), request.endTime())) {
+            throw new IllegalArgumentException("Cannot create or move availability into a blocked date or time");
         }
         boolean overlap = excludedSlotId == null
                 ? slotRepository.existsByProviderIdAndStartTimeLessThanAndEndTimeGreaterThan(
@@ -200,6 +199,25 @@ public class AvailabilityService {
         throw new ForbiddenException("Not authorised to manage this provider's availability");
     }
 
+    public Provider lockManagedProvider(AppUser actor, Long providerId) {
+        requireManagedProvider(actor, providerId);
+        return providerRepository.findByIdForUpdate(providerId)
+                .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+    }
+
+    public boolean isBlockedPeriod(Long providerId, LocalDateTime startTime, LocalDateTime endTime) {
+        if (startTime == null || endTime == null || !endTime.isAfter(startTime)) return false;
+        return blockedDateRepository
+                .findByProviderIdAndBlockedDateBetweenOrderByBlockedDateAscStartTimeAsc(
+                        providerId, startTime.toLocalDate(), endTime.toLocalDate())
+                .stream()
+                .anyMatch(blocked -> {
+                    LocalDateTime blockedStart = blocked.getBlockedDate().atTime(blocked.getStartTime());
+                    LocalDateTime blockedEnd = blocked.getBlockedDate().atTime(blocked.getEndTime());
+                    return blockedStart.isBefore(endTime) && blockedEnd.isAfter(startTime);
+                });
+    }
+
     private void recordSlotAudit(AppUser actor, Provider provider, String action,
                                  AvailabilitySlot slot) {
         if (provider.getInstitution() == null) {
@@ -216,6 +234,9 @@ public class AvailabilityService {
     }
 
     private SlotResponse toView(AvailabilitySlot slot) {
+        boolean unavailable = slot.isBlocked()
+                || (slot.getRecurrence() != null && !slot.getRecurrence().isActive())
+                || isBlockedPeriod(slot.getProvider().getId(), slot.getStartTime(), slot.getEndTime());
         return new SlotResponse(
                 slot.getId(),
                 slot.getProvider().getId(),
@@ -223,6 +244,7 @@ public class AvailabilityService {
                 slot.getEndTime(),
                 slot.getCapacity(),
                 slot.getBookedCount(),
+                unavailable,
                 slot.isBlocked()
         );
     }

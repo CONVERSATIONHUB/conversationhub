@@ -21,8 +21,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "provider_blocked_date",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_provider_blocked_date",
-                columnNames = {"provider_id", "blocked_date"}))
+                name = "uk_provider_blocked_period",
+                columnNames = {"provider_id", "blocked_date", "start_time", "end_time"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -38,6 +38,12 @@ public class ProviderBlockedDate {
 
     @Column(name = "blocked_date", nullable = false)
     private LocalDate blockedDate;
+
+    @Column(name = "start_time", nullable = false)
+    private java.time.LocalTime startTime = java.time.LocalTime.MIN;
+
+    @Column(name = "end_time", nullable = false)
+    private java.time.LocalTime endTime = java.time.LocalTime.of(23, 59, 59);
 
     @Column(length = 255)
     private String reason;

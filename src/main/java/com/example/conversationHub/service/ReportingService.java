@@ -125,7 +125,9 @@ public class ReportingService {
             if (status == BookingStatus.PENDING) {
                 pending++;
             }
-            increment(byCategory, categoryOf(booking.getService()));
+            increment(byCategory, booking.getProviderOffering() != null
+                    ? booking.getProviderOffering().getCategory().name()
+                    : categoryOf(booking.getService()));
             increment(byStatus, statusOf(booking));
         }
 
@@ -224,8 +226,10 @@ public class ReportingService {
                 provider == null || provider.getInstitution() == null
                         ? null : provider.getInstitution().getName(),
                 provider == null ? null : provider.getName(),
-                categoryOf(service),
-                service == null ? null : service.getServiceType(),
+                booking.getProviderOffering() != null ? booking.getProviderOffering().getCategory().name()
+                        : categoryOf(service),
+                booking.getProviderOffering() != null ? booking.getProviderOffering().getName()
+                        : service == null ? null : service.getServiceType(),
                 includeSeekerContact && seeker != null ? seeker.getName() : null,
                 includeSeekerContact && seeker != null ? seeker.getPhone() : null,
                 includeSeekerContact && seeker != null ? seeker.getEmail() : null,

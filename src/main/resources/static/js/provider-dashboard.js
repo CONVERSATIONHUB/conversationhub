@@ -27,7 +27,15 @@
         booked: root.dataset.bookedLabel,
         block: root.dataset.blockLabel,
         unblock: root.dataset.unblockLabel,
-        remove: root.dataset.removeLabel
+        remove: root.dataset.removeLabel,
+        active: root.dataset.activeLabel,
+        inactive: root.dataset.inactiveLabel,
+        activate: root.dataset.activateLabel,
+        deactivate: root.dataset.deactivateLabel,
+        scheduleActivated: root.dataset.scheduleActivated,
+        scheduleDeactivated: root.dataset.scheduleDeactivated,
+        timeBlockHelp: root.dataset.timeBlockHelp,
+        fullDate: root.dataset.fullDate
     };
     const pendingOperations = new WeakSet();
     const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
@@ -258,11 +266,11 @@
                 const capacity = Number(slot.capacity || 0);
                 const state = slot.blocked ? copy.slotBlocked : (bookingCount >= capacity ? copy.slotFull : copy.slotAvailable);
                 row.append(el('p', 'text-sm text-ink/75', `${start} – ${end.slice(11, 16)} · ${copy.capacity} ${capacity} · ${bookingCount} ${copy.booked} · ${state}`));
-                if (slot.blocked || bookingCount === 0) {
-                    row.append(actionButton(slot.blocked ? copy.unblock : copy.block,
+                if (slot.slotBlocked || (!slot.blocked && bookingCount === 0)) {
+                    row.append(actionButton(slot.slotBlocked ? copy.unblock : copy.block,
                         'btn-soft rounded-lg px-3 py-1 text-xs font-semibold',
                         button => withFeedback(async () => {
-                            await request(`/api/providers/${providerId}/availability/${slot.id}/block`, 'PATCH', { blocked: !slot.blocked });
+                            await request(`/api/providers/${providerId}/availability/${slot.id}/block`, 'PATCH', { blocked: !slot.slotBlocked });
                             await Promise.all([loadSlots(), loadStats()]);
                         }, copy.slotUpdated, button)));
                 }
@@ -283,12 +291,14 @@
             list.replaceChildren();
             recurrences.forEach(rule => {
                 const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/15 bg-brand/[.04] p-2.5');
-                row.append(el('p', 'text-sm text-ink/75', `Day ${rule.dayOfWeek} · ${rule.startTime}–${rule.endTime} · ${copy.capacity} ${rule.capacity} · ${rule.validFrom} to ${rule.validUntil}`));
-                row.append(actionButton(copy.remove, 'rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700',
+                const day = byId('providerRecurrenceForm')?.querySelector(`[name="dayOfWeek"] option[value="${rule.dayOfWeek}"]`)?.textContent || `Day ${rule.dayOfWeek}`;
+                const status = rule.active ? copy.active : copy.inactive;
+                row.append(el('p', 'text-sm text-ink/75', `${day} · ${rule.startTime}–${rule.endTime} · ${copy.capacity} ${rule.capacity} · ${rule.validFrom} · ${status}`));
+                row.append(actionButton(rule.active ? copy.deactivate : copy.activate, 'btn-soft rounded-lg px-2.5 py-1 text-xs font-semibold',
                     button => withFeedback(async () => {
-                        await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}`, 'DELETE');
+                        await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}/active`, 'PATCH', { active: !rule.active });
                         await loadRecurrences();
-                    }, copy.weeklyRemoved, button)));
+                    }, rule.active ? copy.scheduleDeactivated : copy.scheduleActivated, button)));
                 list.append(row);
             });
             if (!recurrences.length) list.append(el('p', 'text-sm text-ink/55', 'No weekly schedule rules yet.'));
@@ -306,7 +316,9 @@
             list.replaceChildren();
             blockedDates.forEach(entry => {
                 const row = el('article', 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/50 p-2.5');
-                row.append(el('p', 'text-sm text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
+                const fullDate = entry.startTime === '00:00:00' && entry.endTime === '23:59:59';
+                const timeRange = fullDate ? copy.fullDate : `${String(entry.startTime).slice(0, 5)}–${String(entry.endTime).slice(0, 5)}`;
+                row.append(el('p', 'text-sm text-ink/75', `${entry.blockedDate} · ${timeRange}${entry.reason ? ` · ${entry.reason}` : ''}`));
                     row.append(actionButton(copy.unblock, 'btn-soft rounded-lg px-2.5 py-1 text-xs font-semibold',
                     button => withFeedback(async () => {
                         await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
@@ -367,8 +379,8 @@
         event.preventDefault();
         const formEl = event.currentTarget;
         const form = new FormData(formEl);
-        const startTime = `${form.get('startDate')}T${form.get('startTime')}`;
-        const endTime = `${form.get('endDate')}T${form.get('endTime')}`;
+        const startTime = form.get('startTime');
+        const endTime = form.get('endTime');
         if (endTime <= startTime) {
             showMessage(copy.slotValidation, true, formEl.querySelector('[data-operation-feedback]'));
             return;
@@ -381,7 +393,7 @@
                 blocked: false
             });
             formEl.reset();
-            await loadStats();
+            await Promise.all([loadSlots(), loadStats()]);
         }, copy.slotSaved, formEl);
     });
 
@@ -395,23 +407,11 @@
                 startTime: form.get('startTime'),
                 endTime: form.get('endTime'),
                 capacity: Number(form.get('capacity')),
-                validFrom: form.get('validFrom'),
-                validUntil: form.get('validUntil')
+                validFrom: form.get('validFrom')
             });
             formEl.reset();
             await loadRecurrences();
         }, copy.weeklySaved, formEl);
-    });
-
-    byId('providerGenerateForm')?.addEventListener('submit', event => {
-        event.preventDefault();
-        const formEl = event.currentTarget;
-        const form = new FormData(formEl);
-        const query = new URLSearchParams({ from: form.get('from'), to: form.get('to') });
-        withFeedback(async () => {
-            await request(`/api/providers/${providerId}/availability/recurrences/generate?${query}`, 'POST');
-            await Promise.all([loadSlots(), loadStats()]);
-        }, copy.slotsGenerated, formEl);
     });
 
     byId('providerBlockedDateForm')?.addEventListener('submit', event => {
@@ -421,6 +421,8 @@
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/blocked-dates`, 'POST', {
                 blockedDate: form.get('blockedDate'),
+                startTime: form.get('startTime') || null,
+                endTime: form.get('endTime') || null,
                 reason: emptyToNull(form.get('reason'))
             });
             formEl.reset();
@@ -469,13 +471,11 @@
         Promise.all([loadBookings(), loadReschedules()]);
     } else if (page === 'services') {
         loadOfferings();
-    } else if (page === 'availability-create') {
-        // Each manually submitted slot is a standalone booking record.
-    } else if (page === 'availability-slots') {
+    } else if (page === 'availability') {
         loadSlots();
-    } else if (page === 'availability-weekly') {
+    } else if (page === 'working-schedule') {
         loadRecurrences();
-    } else if (page === 'availability-blocked') {
+    } else if (page === 'unavailable') {
         loadBlockedDates();
     }
 })();

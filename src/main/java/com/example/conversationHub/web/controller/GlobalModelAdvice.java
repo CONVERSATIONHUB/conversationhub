@@ -72,7 +72,7 @@ public class GlobalModelAdvice {
                 }
                 case PROVIDER_VERIFY -> addPage(pages, "providers", "sidebar.nav.providerList", "providers");
                 case SCHEDULE_MANAGE_ALL, SCHEDULE_MANAGE_ASSIGNED ->
-                        addPage(pages, "schedules", "sidebar.nav.schedulesAvailability", "schedule");
+                        addScheduleGroup(pages, request.getRequestURI());
                 case BOOKING_VIEW, BOOKING_DECIDE, BOOKING_CANCEL ->
                         addPage(pages, "appointments", "sidebar.nav.appointments", "appointments");
                 case REPORT_VIEW, REPORT_EXPORT -> addPage(pages, "reports", "sidebar.nav.reports", "reports");
@@ -86,6 +86,19 @@ public class GlobalModelAdvice {
                                 String label, String icon) {
         String route = "/dashboard/institution/" + page;
         pages.putIfAbsent(route, Map.of("label", label, "href", route, "route", route, "icon", icon, "show", true));
+    }
+
+    private static void addScheduleGroup(Map<String, Map<String, Object>> pages, String currentPath) {
+        String base = "/dashboard/institution/";
+        List<Map<String, Object>> items = List.of(
+                Map.of("label", "institution.schedule.workingNav", "href", base + "working-schedule", "route", base + "working-schedule", "icon", "schedule", "show", true),
+                Map.of("label", "institution.schedule.availabilityNav", "href", base + "availability", "route", base + "availability", "icon", "schedule", "show", true),
+                Map.of("label", "institution.schedule.unavailableNav", "href", base + "unavailable", "route", base + "unavailable", "icon", "schedule", "show", true));
+        pages.putIfAbsent("institution-schedule", Map.of(
+                "key", "institution-schedule", "label", "sidebar.nav.schedulesAvailability", "icon", "schedule",
+                "expanded", currentPath.startsWith(base + "working-schedule")
+                        || currentPath.startsWith(base + "availability") || currentPath.startsWith(base + "unavailable"),
+                "items", items, "show", true));
     }
 
     @ModelAttribute("currentPath")

@@ -22,6 +22,9 @@ import com.example.conversationHub.service.BookingService;
 import com.example.conversationHub.service.IdentityService;
 import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionServiceCatalogService;
+import com.example.conversationHub.service.PublicCatalogService;
+import com.example.conversationHub.service.AccountService;
 import com.example.conversationHub.service.InstitutionAccessService;
 import com.example.conversationHub.service.ProviderManagementService;
 import com.example.conversationHub.service.ProviderBlockedDateService;
@@ -44,13 +47,16 @@ import com.example.conversationHub.web.dto.ProviderUpdateRequest;
 import com.example.conversationHub.web.dto.RegisterInstitutionRequest;
 import com.example.conversationHub.web.dto.RegisterSeekerRequest;
 import com.example.conversationHub.web.dto.SlotRequest;
+import com.example.conversationHub.web.dto.ServiceRequest;
 import com.example.conversationHub.web.dto.StaffView;
 import com.example.conversationHub.web.exception.ForbiddenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -61,12 +67,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Coverage for institution-scoped RBAC: custom roles, delegated management, membership
  * isolation and provider scope. Every test is rolled back.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestIdentityConfiguration.class)
 @Transactional
@@ -94,6 +104,108 @@ class InstitutionRbacWorkflowTest {
     @Autowired private BookingRepository bookingRepository;
     @Autowired private AppUserRepository userRepository;
     @Autowired private ServiceRepository serviceRepository;
+    @Autowired private InstitutionServiceCatalogService serviceCatalogService;
+    @Autowired private PublicCatalogService publicCatalogService;
+    @Autowired private AccountService accountService;
+    @Autowired private MockMvc mockMvc;
+
+    @Test
+    void institutionServicesAreOwnedManagedAssignedAndDiscoverable() throws Exception {
+        String managerA = phone();
+        String managerB = phone();
+        Long institutionA = registerAndApprove(managerA);
+        Long institutionB = registerAndApprove(managerB);
+        accountService.completeRequiredPasswordChange(managerA, "ManagerPass123!");
+
+        String servicesPage = mockMvc.perform(get("/dashboard/institution/services")
+                        .with(user(managerA).roles("CENTER_MANAGER")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(servicesPage).contains("institution-services", "Add service");
+
+        var serviceA = serviceCatalogService.create(institutionA, managerA,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "Women's Health Clinic", 45, "Insurance accepted", true));
+        var serviceB = serviceCatalogService.create(institutionB, managerB,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "Women's Health Clinic", 45, null, true));
+        String providerRegistrationPage = mockMvc.perform(get("/dashboard/institution/providers")
+                        .with(user(managerA).roles("CENTER_MANAGER")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(providerRegistrationPage).contains("createProviderService", "data-open-service-dialog",
+                "Health Clinic", "institutionServiceDialog");
+        assertThat(serviceCatalogService.list(institutionA, managerA)).extracting(view -> view.id())
+                .containsExactly(serviceA.id());
+        assertThat(serviceCatalogService.list(institutionB, managerB)).extracting(view -> view.id())
+                .containsExactly(serviceB.id());
+        assertThatThrownBy(() -> serviceCatalogService.create(institutionA, managerA,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "women's health clinic", 30, null, true)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already exists");
+        assertThatThrownBy(() -> serviceCatalogService.list(institutionB, managerA))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> serviceCatalogService.update(institutionB, serviceA.id(), managerB,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "Cross institution edit", 30, null, true)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var edited = serviceCatalogService.update(institutionA, serviceA.id(), managerA,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "Women's Health Centre", 60, "Insurance accepted", null));
+        assertThat(edited.serviceType()).isEqualTo("Women's Health Centre");
+        assertThat(serviceCatalogService.listAssignable(institutionA, managerA)).extracting(view -> view.id())
+                .contains(serviceA.id());
+        assertThat(publicCatalogService.listServices()).extracting(view -> view.id())
+                .contains(serviceA.id(), serviceB.id());
+        assertThat(serviceCatalogService.setActive(institutionA, serviceA.id(), managerA, false).active()).isFalse();
+        assertThat(serviceCatalogService.listAssignable(institutionA, managerA)).extracting(view -> view.id())
+                .doesNotContain(serviceA.id());
+        assertThat(publicCatalogService.listServices()).extracting(view -> view.id())
+                .doesNotContain(serviceA.id()).contains(serviceB.id());
+        assertThat(serviceCatalogService.setActive(institutionA, serviceA.id(), managerA, true).active()).isTrue();
+
+        Long assignedProvider = providerManagementService.createInstitutionalProvider(institutionA, managerA,
+                new CreateInstitutionalProviderRequest("Owned Service Provider", serviceA.id(), "Clinic",
+                        ServiceMode.IN_PERSON, 24, "Cancel one day before.", "Dar es Salaam", 0, 24,
+                        "Please contact the clinic.", 24));
+        assertThat(assignedProvider).isNotNull();
+        assertThatThrownBy(() -> providerManagementService.createInstitutionalProvider(institutionB, managerB,
+                new CreateInstitutionalProviderRequest("Cross Service Provider", serviceA.id(), "Clinic",
+                        ServiceMode.IN_PERSON, 24, "Cancel one day before.", "Dar es Salaam", 0, 24,
+                        "Please contact the clinic.", 24)))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void institutionalProviderOptionalPublicFieldsAreNotRequiredAndRenderOnlyWhenPresent() throws Exception {
+        String manager = phone();
+        Long institutionId = registerAndApprove(manager);
+        var service = serviceCatalogService.create(institutionId, manager,
+                new ServiceRequest(null, ServiceCategory.INSTITUTIONAL, "Provider Optional Field Service", 30, null, true));
+
+        Long withoutOptionalFields = providerManagementService.createInstitutionalProvider(institutionId, manager,
+                new CreateInstitutionalProviderRequest("Provider Without Public Details", service.id(), null,
+                        ServiceMode.REMOTE, 24, "Cancel before cutoff.", "Dar es Salaam", 0, 24,
+                        null, 24, null, null));
+        var blankProfile = providerManagementService.getInstitutionalProviderForEdit(
+                institutionId, withoutOptionalFields, manager);
+        assertThat(blankProfile.publicDescription()).isNull();
+        assertThat(blankProfile.experienceYears()).isNull();
+        providerManagementService.updateInstitutionalProvider(institutionId, withoutOptionalFields, manager,
+                new ProviderUpdateRequest(null, null, null, null, null, null, null, null,
+                        null, null, null, null, null));
+        assertThat(providerManagementService.listInstitutionProviders(institutionId, manager))
+                .filteredOn(view -> view.id().equals(withoutOptionalFields))
+                .singleElement().extracting(ManagedProviderView::active).isEqualTo(true);
+        String blankPublicProfile = mockMvc.perform(get("/provider/" + withoutOptionalFields)
+                        .param("institution", institutionId.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(blankPublicProfile).doesNotContain("The provider has not added a biography or qualifications yet.",
+                "Experience: null years", "About the Provider");
+
+        Long withOptionalFields = providerManagementService.createInstitutionalProvider(institutionId, manager,
+                new CreateInstitutionalProviderRequest("Provider With Public Details", service.id(), null,
+                        ServiceMode.REMOTE, 24, "Cancel before cutoff.", "Dar es Salaam", 0, 24,
+                        null, 24, "Institution-selected provider description.", 7));
+        String populatedPublicProfile = mockMvc.perform(get("/provider/" + withOptionalFields)
+                        .param("institution", institutionId.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(populatedPublicProfile).contains("Institution-selected provider description.", "Experience: 7 years");
+    }
 
     @Test
     void managerDefinesRolesAssignsStaffAndProtectsTheManagerRole() {

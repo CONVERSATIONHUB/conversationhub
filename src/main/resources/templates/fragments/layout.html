@@ -257,14 +257,14 @@
 
             <!-- Independent Provider: own workspace only -->
             <th:block th:if="${ui != null and ui.ownProvider and ui.accountType == 'INDEPENDENT_PROVIDER'}"
-                      th:with="navProviderSections=${ {{'label': 'sidebar.nav.myAppointments', 'href': '/dashboard/provider/appointments', 'route': '/dashboard/provider/appointments', 'icon': 'appointments', 'show': true},
+                      th:with="navProviderAvailabilityItems=${ {{'label': 'provider.availability.weekly', 'href': '/dashboard/provider/working-schedule', 'route': '/dashboard/provider/working-schedule', 'icon': 'schedule', 'show': true},
+                                   {'label': 'provider.availability.slots', 'href': '/dashboard/provider/availability', 'route': '/dashboard/provider/availability', 'icon': 'schedule', 'show': true},
+                                   {'label': 'provider.availability.blocked', 'href': '/dashboard/provider/unavailable', 'route': '/dashboard/provider/unavailable', 'icon': 'schedule', 'show': true}} },
+                               navProviderAvailability=${ {'key': 'provider-availability', 'label': 'sidebar.nav.availabilitySchedule', 'icon': 'schedule', 'expanded': #strings.startsWith(currentPath, '/dashboard/provider/working-schedule') or #strings.startsWith(currentPath, '/dashboard/provider/availability') or #strings.startsWith(currentPath, '/dashboard/provider/unavailable'), 'items': navProviderAvailabilityItems} },
+                               navProviderSections=${ {{'label': 'sidebar.nav.myAppointments', 'href': '/dashboard/provider/appointments', 'route': '/dashboard/provider/appointments', 'icon': 'appointments', 'show': true},
                                    {'label': 'sidebar.nav.myProfessionalProfile', 'href': '/dashboard/provider/profile', 'route': '/dashboard/provider/profile', 'icon': 'profile', 'show': true},
                                    {'label': 'sidebar.nav.myServices', 'href': '/dashboard/provider/services', 'route': '/dashboard/provider/services', 'icon': 'services', 'show': true},
-                                   {'key': 'provider-availability', 'label': 'sidebar.nav.availabilitySchedule', 'icon': 'schedule', 'expanded': #strings.startsWith(currentPath, '/dashboard/provider/availability'), 'items': {
-                                       {'label': 'provider.availability.create', 'href': '/dashboard/provider/availability/create', 'route': '/dashboard/provider/availability/create', 'icon': 'schedule', 'show': true},
-                                       {'label': 'provider.availability.slots', 'href': '/dashboard/provider/availability/slots', 'route': '/dashboard/provider/availability/slots', 'icon': 'schedule', 'show': true},
-                                       {'label': 'provider.availability.weekly', 'href': '/dashboard/provider/availability/weekly', 'route': '/dashboard/provider/availability/weekly', 'icon': 'schedule', 'show': true},
-                                       {'label': 'provider.availability.blocked', 'href': '/dashboard/provider/availability/blocked', 'route': '/dashboard/provider/availability/blocked', 'icon': 'schedule', 'show': true}}}} },
+                                   navProviderAvailability} },
                                navProviderPersonal=${ {{'label': 'dashboard.notifications', 'href': '/dashboard/notifications', 'route': '/dashboard/notifications', 'icon': 'notifications', 'show': true},
                                    {'label': 'sidebar.nav.myReports', 'href': '/dashboard/provider/reports', 'route': '/dashboard/provider/reports', 'icon': 'reports', 'show': true},
                                    {'label': 'sidebar.nav.myAccount', 'href': '/dashboard/account', 'route': '/dashboard/account', 'icon': 'account', 'show': true}} },
@@ -694,6 +694,10 @@
                     && (linkHash ? linkHash === currentHash : !currentHash);
             } else if (link.dataset.sidebarSection) {
                 active = currentPath === '/dashboard/provider' && currentHash === link.dataset.sidebarSection;
+            } else if (link.dataset.navRoute) {
+                const routePath = link.dataset.navRoute.replace(/\/+$/, '') || '/';
+                const routeHash = link.dataset.navHash || '';
+                active = routePath === currentPath && (routeHash ? routeHash === currentHash : !currentHash);
             } else if (!link.dataset.navRoute) {
                 const pathMatches = linkHash
                     ? currentPath === linkPath

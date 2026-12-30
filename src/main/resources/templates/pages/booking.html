@@ -16,9 +16,18 @@
 
         <div class="grid gap-6 lg:grid-cols-5">
             <div class="glass rounded-[2rem] p-7 lg:col-span-3 sm:p-8 fade-up-delay">
-                <form th:action="@{/book}" th:object="${booking}" method="post" class="space-y-5">
+                <form th:action="${institutionContextId == null ? '/book' : '/book?institution=' + institutionContextId}" th:object="${booking}" method="post" class="space-y-5">
                     <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                     <input type="hidden" th:field="*{providerId}"/>
+
+                    <div th:if="${offerings != null and !#lists.isEmpty(offerings)}">
+                        <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{booking.serviceOffering}">Service</label>
+                        <select class="field" th:field="*{offeringId}">
+                            <option value="" th:text="#{booking.serviceOffering.optional}">Use provider's general service</option>
+                            <option th:each="offering : ${offerings}" th:value="${offering.id}"
+                                    th:text="${offering.name + ' · ' + offering.durationMinutes + ' min'}"></option>
+                        </select>
+                    </div>
 
                     <div>
                         <label class="mb-2 block text-sm font-semibold text-ink/80" th:text="#{booking.slot}">Available slot</label>

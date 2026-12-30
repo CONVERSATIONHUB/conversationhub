@@ -13,7 +13,8 @@ public record RecurrenceView(
         LocalTime endTime,
         Integer capacity,
         LocalDate validFrom,
-        LocalDate validUntil
+        LocalDate validUntil,
+        boolean active
 ) {
 
     public static RecurrenceView from(SlotRecurrence recurrence) {
@@ -25,7 +26,8 @@ public record RecurrenceView(
                 recurrence.getEndTime(),
                 recurrence.getCapacity(),
                 recurrence.getValidFrom(),
-                recurrence.getValidUntil()
+                recurrence.getValidUntil(),
+                recurrence.isActive()
         );
     }
 }

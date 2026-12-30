@@ -50,6 +50,9 @@ public class SlotRecurrence {
     @Column(nullable = false)
     private Integer capacity = 1;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(name = "valid_from", nullable = false)
     private LocalDate validFrom;
 

@@ -15,7 +15,17 @@ public interface SlotRecurrenceRepository extends JpaRepository<SlotRecurrence, 
 
     List<SlotRecurrence> findByProviderIdOrderByDayOfWeekAscStartTimeAsc(Long providerId);
 
+    List<SlotRecurrence> findByProviderIdAndActiveTrueOrderByDayOfWeekAscStartTimeAsc(Long providerId);
+
+    @Query("select distinct r.provider.id from SlotRecurrence r "
+            + "where r.active = true and r.validUntil >= :date")
+    List<Long> findProviderIdsWithActiveSchedules(@Param("date") LocalDate date);
+
     boolean existsByProviderIdAndDayOfWeekAndStartTimeLessThanAndEndTimeGreaterThanAndValidFromLessThanEqualAndValidUntilGreaterThanEqual(
+            Long providerId, Integer dayOfWeek, LocalTime endTime, LocalTime startTime,
+            LocalDate validUntil, LocalDate validFrom);
+
+    boolean existsByProviderIdAndActiveTrueAndDayOfWeekAndStartTimeLessThanAndEndTimeGreaterThanAndValidFromLessThanEqualAndValidUntilGreaterThanEqual(
             Long providerId, Integer dayOfWeek, LocalTime endTime, LocalTime startTime,
             LocalDate validUntil, LocalDate validFrom);
 

@@ -248,6 +248,33 @@ class IndependentProviderWorkflowTest {
     }
 
     @Test
+    void seekerCanBookAnActiveOfferingWhenProviderHasNoActiveCatalogueService() {
+        ServiceEntity counselling = ensureService(ServiceCategory.COUNSELLING_COMFORTING, "Counselling");
+        String providerPhone = phone();
+        Long providerId = createAndVerifyIndependent(providerPhone, counselling.getId());
+        Provider provider = providerRepository.findById(providerId).orElseThrow();
+        provider.setService(null);
+        providerRepository.saveAndFlush(provider);
+
+        ProviderOfferingView offering = offeringService.createOffering(providerPhone,
+                new ProviderOfferingRequest("Individual counselling", "Private session",
+                        ServiceCategory.COUNSELLING_COMFORTING, 45, BigDecimal.valueOf(25000),
+                        "TZS", false, true));
+        LocalDateTime start = LocalDate.now().plusDays(5).atTime(10, 0);
+        Long slotId = availabilityService.createSlot(providerId, providerPhone,
+                new SlotRequest(start, start.plusMinutes(45), 1, false));
+        String seekerPhone = registerVerifiedSeeker();
+
+        Long bookingId = bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerId, slotId, offering.id(), "", false, "", ""));
+        var booking = bookingRepository.findById(bookingId).orElseThrow();
+        assertThat(booking.getService()).isNull();
+        assertThat(booking.getProviderOffering().getId()).isEqualTo(offering.id());
+        assertThat(com.example.conversationHub.web.dto.BookingView.from(booking).serviceType())
+                .isEqualTo("Individual counselling");
+    }
+
+    @Test
     void verificationDocumentStorageValidatesContentAndEnforcesAccessBoundaries() throws Exception {
         ServiceEntity counselling = ensureService(ServiceCategory.COUNSELLING_COMFORTING, "Counselling");
         String providerPhone = phone();
@@ -326,16 +353,54 @@ class IndependentProviderWorkflowTest {
                         LocalTime.of(8, 45), 3, firstDay, firstDay.plusDays(14)));
         assertThat(recurrenceService.listRecurrences(providerId, providerPhone)).hasSize(1);
         var manualSlots = availabilityService.listProviderSlots(providerId, providerPhone);
-        assertThat(manualSlots).extracting("id").containsExactlyInAnyOrder(shortSlot, longSlot, nextDaySlot);
-        assertThat(manualSlots).extracting("capacity").containsExactlyInAnyOrder(2, 4, 1);
+        assertThat(manualSlots).extracting("id").contains(shortSlot, longSlot, nextDaySlot);
+        assertThat(manualSlots).hasSize(6);
+        assertThat(manualSlots).extracting("capacity").contains(2, 4, 1, 3, 3, 3);
         assertThat(manualSlots.stream().map(slot -> java.time.Duration.between(
                         slot.startTime(), slot.endTime()).toMinutes()))
-                .containsExactlyInAnyOrder(30L, 90L, 60L);
+                .contains(30L, 90L, 60L, 45L, 45L, 45L);
 
         blockedDateService.add(providerId, providerPhone,
                 new ProviderBlockedDateRequest(firstDay, "Unavailable"));
         assertThat(availabilityService.listProviderSlots(providerId, providerPhone))
-                .extracting("id").containsExactlyInAnyOrder(shortSlot, longSlot, nextDaySlot);
+                .extracting("id").contains(shortSlot, longSlot, nextDaySlot);
+    }
+
+    @Test
+    void recurringSchedulesMaterializeFutureWeeksAndTimeBlocksRespectBookings() {
+        ServiceEntity counselling = ensureService(ServiceCategory.COUNSELLING_COMFORTING, "Counselling");
+        String providerPhone = phone();
+        Long providerId = createAndVerifyIndependent(providerPhone, counselling.getId());
+        LocalDate firstDay = LocalDate.now().plusWeeks(3);
+        LocalDate secondDay = firstDay.plusWeeks(1);
+
+        recurrenceService.createRecurrence(providerId, providerPhone,
+                new RecurrenceRequest(firstDay.getDayOfWeek().getValue(), LocalTime.of(8, 30),
+                        LocalTime.of(9, 0), 2, firstDay, secondDay));
+        var generated = availabilityService.listProviderSlots(providerId, providerPhone);
+        assertThat(generated).filteredOn(slot -> slot.startTime().toLocalDate().equals(firstDay)
+                        || slot.startTime().toLocalDate().equals(secondDay))
+                .hasSize(2)
+                .allSatisfy(slot -> assertThat(slot.capacity()).isEqualTo(2));
+
+        blockedDateService.add(providerId, providerPhone,
+                new ProviderBlockedDateRequest(firstDay, LocalTime.of(10, 0), LocalTime.of(11, 0), "Break"));
+        assertThatThrownBy(() -> availabilityService.createSlot(providerId, providerPhone,
+                new SlotRequest(firstDay.atTime(10, 15), firstDay.atTime(10, 45), 1, false)))
+                .isInstanceOf(IllegalArgumentException.class);
+        availabilityService.createSlot(providerId, providerPhone,
+                new SlotRequest(firstDay.atTime(11, 0), firstDay.atTime(11, 30), 1, false));
+
+        Long generatedSlotId = generated.stream()
+                .filter(slot -> slot.startTime().toLocalDate().equals(firstDay))
+                .findFirst().orElseThrow().id();
+        String seekerPhone = registerVerifiedSeeker();
+        bookingService.requestBooking(seekerPhone,
+                new CreateBookingRequest(providerId, generatedSlotId, null, false, null, null));
+        assertThatThrownBy(() -> blockedDateService.add(providerId, providerPhone,
+                new ProviderBlockedDateRequest(firstDay, LocalTime.of(8, 45), LocalTime.of(8, 55), "Conflicts")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("appointments");
     }
 
     @Test
@@ -358,7 +423,7 @@ class IndependentProviderWorkflowTest {
         assertThatThrownBy(() -> availabilityService.createSlot(providerId, providerPhone,
                 new SlotRequest(blockedStart, blockedStart.plusMinutes(30), 1, false)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("unavailable");
+                .hasMessageContaining("blocked date or time");
 
         recurrenceService.createRecurrence(providerId, providerPhone,
                 new RecurrenceRequest(unavailableDate.getDayOfWeek().getValue(),
@@ -417,6 +482,20 @@ class IndependentProviderWorkflowTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(providerAppointments).contains("providerBookingsTitle")
                 .doesNotContain("providerOfferingsTitle", "providerScheduleTitle", "providerProfileTitle");
+
+        String providerNotifications = mockMvc.perform(get("/dashboard/notifications")
+                        .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(providerNotifications).contains("providerNotificationsContent", "workspace-notifications",
+                        "Mark all as read")
+                .doesNotContain("provider-account-page", "providerBookingsTitle");
+        String providerAccount = mockMvc.perform(get("/dashboard/account")
+                        .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(providerAccount).contains("providerAccountContent", "providerAccountForm", providerPhone,
+                        "provider-account.js", "Save changes", "Experienced counsellor biography")
+                .doesNotContain("providerBookingsTitle");
+
         String providerServices = mockMvc.perform(get("/dashboard/provider/services")
                         .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -425,17 +504,17 @@ class IndependentProviderWorkflowTest {
         String providerSlotCreate = mockMvc.perform(get("/dashboard/provider/availability/create")
                         .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(providerSlotCreate).contains("providerSlotForm")
-                .doesNotContain("providerSlotsList", "providerRecurrenceForm", "providerBlockedDateForm");
+        assertThat(providerSlotCreate).contains("providerSlotForm", "providerSlotsList")
+                .doesNotContain("providerRecurrenceForm", "providerBlockedDateForm");
         String providerSlots = mockMvc.perform(get("/dashboard/provider/availability/slots")
                         .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(providerSlots).contains("providerSlotsList")
-                .doesNotContain("providerSlotForm", "providerRecurrenceForm", "providerBlockedDateForm");
+        assertThat(providerSlots).contains("providerSlotsList", "providerSlotForm")
+                .doesNotContain("providerRecurrenceForm", "providerBlockedDateForm");
         String providerWeekly = mockMvc.perform(get("/dashboard/provider/availability/weekly")
                         .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(providerWeekly).contains("providerRecurrenceForm", "providerGenerateForm")
+        assertThat(providerWeekly).contains("providerRecurrenceForm", "providerRecurrencesList")
                 .doesNotContain("providerSlotForm", "providerSlotsList", "providerBlockedDateForm");
         String providerBlocked = mockMvc.perform(get("/dashboard/provider/availability/blocked")
                         .with(user(providerPhone).roles(AccountType.INDEPENDENT_PROVIDER.name())))

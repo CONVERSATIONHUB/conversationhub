@@ -2,12 +2,15 @@ package com.example.conversationHub.web.controller;
 
 import com.example.conversationHub.service.InstitutionRoleService;
 import com.example.conversationHub.service.InstitutionService;
+import com.example.conversationHub.service.InstitutionServiceCatalogService;
 import com.example.conversationHub.service.InstitutionAuditService;
 import com.example.conversationHub.service.ProviderManagementService;
 import com.example.conversationHub.service.StaffService;
 import com.example.conversationHub.web.dto.ApiResponse;
 import com.example.conversationHub.web.dto.DecisionReasonRequest;
 import com.example.conversationHub.web.dto.AssignProvidersRequest;
+import com.example.conversationHub.web.dto.ServiceActivationRequest;
+import com.example.conversationHub.web.dto.ServiceRequest;
 import com.example.conversationHub.web.dto.AssignRoleRequest;
 import com.example.conversationHub.web.dto.CreateInstitutionalProviderRequest;
 import com.example.conversationHub.web.dto.CreateStaffRequest;
@@ -22,6 +25,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,17 +47,64 @@ public class InstitutionController {
     private final InstitutionService institutionService;
     private final InstitutionRoleService roleService;
     private final InstitutionAuditService auditService;
+    private final InstitutionServiceCatalogService serviceCatalogService;
 
     public InstitutionController(StaffService staffService,
                                  ProviderManagementService providerManagementService,
                                  InstitutionService institutionService,
                                  InstitutionRoleService roleService,
-                                 InstitutionAuditService auditService) {
+                                 InstitutionAuditService auditService,
+                                 InstitutionServiceCatalogService serviceCatalogService) {
         this.staffService = staffService;
         this.providerManagementService = providerManagementService;
         this.institutionService = institutionService;
         this.roleService = roleService;
         this.auditService = auditService;
+        this.serviceCatalogService = serviceCatalogService;
+    }
+
+    @GetMapping("/{institutionId}/services")
+    public ApiResponse services(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Institution services retrieved",
+                serviceCatalogService.list(institutionId, authentication.getName()));
+    }
+
+    @GetMapping("/{institutionId}/services/assignable")
+    public ApiResponse assignableServices(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Assignable institution services retrieved",
+                serviceCatalogService.listAssignable(institutionId, authentication.getName()));
+    }
+
+    @GetMapping("/{institutionId}/services/categories")
+    public ApiResponse serviceCategories(@PathVariable Long institutionId, Authentication authentication) {
+        return ApiResponse.ok("Institution service categories retrieved",
+                serviceCatalogService.categories(institutionId, authentication.getName()));
+    }
+
+    @PostMapping("/{institutionId}/services")
+    public ResponseEntity<ApiResponse> createService(@PathVariable Long institutionId,
+                                                      Authentication authentication,
+                                                      @Valid @RequestBody ServiceRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Institution service created",
+                serviceCatalogService.create(institutionId, authentication.getName(), request)));
+    }
+
+    @PutMapping("/{institutionId}/services/{serviceId}")
+    public ApiResponse updateService(@PathVariable Long institutionId,
+                                     @PathVariable Long serviceId,
+                                     Authentication authentication,
+                                     @Valid @RequestBody ServiceRequest request) {
+        return ApiResponse.ok("Institution service updated", serviceCatalogService.update(
+                institutionId, serviceId, authentication.getName(), request));
+    }
+
+    @PatchMapping("/{institutionId}/services/{serviceId}/active")
+    public ApiResponse setServiceActive(@PathVariable Long institutionId,
+                                        @PathVariable Long serviceId,
+                                        Authentication authentication,
+                                        @Valid @RequestBody ServiceActivationRequest request) {
+        return ApiResponse.ok(request.active() ? "Institution service activated" : "Institution service deactivated",
+                serviceCatalogService.setActive(institutionId, serviceId, authentication.getName(), request.active()));
     }
 
     @PutMapping("/{institutionId}")

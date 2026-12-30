@@ -9,6 +9,7 @@ public record SlotResponse(
         LocalDateTime endTime,
         Integer capacity,
         Integer bookedCount,
-        boolean blocked
+        boolean blocked,
+        boolean slotBlocked
 ) {
 }

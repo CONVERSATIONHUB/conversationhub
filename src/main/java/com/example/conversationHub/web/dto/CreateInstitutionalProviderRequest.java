@@ -29,6 +29,7 @@ public record CreateInstitutionalProviderRequest(
         @Size(max = 500, message = "Cancellation rule must not exceed 500 characters")
         String cancellationRule,
 
+        @NotBlank(message = "Location is required")
         @Size(max = 200, message = "Location must not exceed 200 characters")
         String location,
 
@@ -42,6 +43,22 @@ public record CreateInstitutionalProviderRequest(
         String noShowRule,
 
         @Min(value = 0, message = "No-show restriction cannot be negative")
-        Integer noShowRestrictionHours
+        Integer noShowRestrictionHours,
+
+        @Size(max = 2000, message = "Public description must not exceed 2000 characters")
+        String publicDescription,
+
+        @Min(value = 0, message = "Experience years cannot be negative")
+        Integer experienceYears
 ) {
+    /** Backward-compatible constructor for existing institutional API callers. */
+    public CreateInstitutionalProviderRequest(String name, Long serviceId, String specialisation,
+                                              ServiceMode serviceMode, Integer responseDeadlineHours,
+                                              String cancellationRule, String location,
+                                              Integer minLeadTimeHours, Integer cancellationCutoffHours,
+                                              String noShowRule, Integer noShowRestrictionHours) {
+        this(name, serviceId, specialisation, serviceMode, responseDeadlineHours, cancellationRule,
+                location, minLeadTimeHours, cancellationCutoffHours, noShowRule,
+                noShowRestrictionHours, null, null);
+    }
 }

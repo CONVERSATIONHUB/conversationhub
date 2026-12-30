@@ -25,6 +25,8 @@
         if (dot) dot.remove();
         const button = card.querySelector('[data-mark-read]');
         if (button) button.remove();
+        const status = card.querySelector('[data-notification-status]');
+        if (status) status.textContent = status.dataset.readLabel || 'Read';
         return true;
     }
 

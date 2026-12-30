@@ -206,6 +206,187 @@
 
     const apiRoot = `/api/institutions/${encodeURIComponent(institutionId)}`;
 
+    const serviceDialog = byId('institutionServiceDialog');
+    const serviceForm = byId('institutionServiceForm');
+    const serviceList = byId('institutionServiceList');
+    const serviceHeaders = serviceList ? [...serviceList.querySelectorAll('thead th')].map(cell => cell.textContent) : [];
+    const serviceFeedback = byId('institutionServiceFeedback');
+    const serviceMessages = {
+        loading: root.dataset.serviceLoading,
+        empty: root.dataset.serviceEmpty,
+        loadError: root.dataset.serviceLoadError,
+        saveError: root.dataset.serviceSaveError,
+        created: root.dataset.serviceCreated,
+        updated: root.dataset.serviceUpdated,
+        activated: root.dataset.serviceActivated,
+        deactivated: root.dataset.serviceDeactivated,
+        active: root.dataset.serviceActive,
+        inactive: root.dataset.serviceInactive,
+        edit: root.dataset.serviceEdit,
+        activate: root.dataset.serviceActivate,
+        deactivate: root.dataset.serviceDeactivate,
+        durationSuffix: root.dataset.serviceDurationSuffix
+    };
+    let editingServiceId = null;
+    const serviceCategoryLabel = category => category === 'INSTITUTIONAL'
+        ? root.dataset.serviceCategoryInstitutional
+        : category === 'HEALTHCARE' ? root.dataset.serviceCategoryHealthcare : category;
+
+    const serviceSelects = () => [...root.querySelectorAll('#createProviderForm select[name="serviceId"]')];
+    const refreshAssignableServices = async selectedId => {
+        const services = await request(`${apiRoot}/services/assignable`) || [];
+        serviceSelects().forEach(select => {
+            const previous = selectedId == null ? select.value : String(selectedId);
+            select.replaceChildren(new Option(select.dataset.chooseService || 'Choose service', ''));
+            services.forEach(service => {
+                select.add(new Option(`${service.serviceType} (${serviceCategoryLabel(service.category)})`, String(service.id)));
+            });
+            if (previous && [...select.options].some(option => option.value === previous)) select.value = previous;
+        });
+        return services;
+    };
+
+    const renderServiceRows = services => {
+        if (!serviceList) return;
+        if (!services.length) {
+            serviceList.replaceChildren(element('p', 'mt-3 rounded-xl bg-cream/70 p-4 text-sm text-ink/55', serviceMessages.empty));
+            return;
+        }
+        const table = element('table', 'w-full text-left text-sm');
+        const head = element('thead');
+        const headRow = element('tr');
+        ['service', 'category', 'duration', 'charge', 'status', 'actions'].forEach((key, index) => {
+            headRow.append(element('th', 'py-2', serviceHeaders[index] || key));
+        });
+        head.append(headRow);
+        const body = element('tbody');
+        services.forEach(service => {
+            const row = element('tr', 'border-t border-ink/10');
+            row.dataset.serviceId = String(service.id);
+            row.dataset.serviceCategoryId = service.category;
+            row.dataset.serviceActive = String(service.active);
+            row.append(element('td', 'py-3 font-medium', service.serviceType));
+            row.append(element('td', '', serviceCategoryLabel(service.category)));
+            row.append(element('td', '', String(service.durationMinutes)));
+            row.append(element('td', '', service.chargeInformation || '—'));
+            row.append(element('td', '', service.active ? serviceMessages.active : serviceMessages.inactive));
+            const actions = element('td', 'py-2');
+            const actionGroup = element('div', 'flex gap-2');
+            const edit = element('button', 'btn-soft rounded-lg px-3 py-1.5 text-xs', serviceMessages.edit);
+            edit.type = 'button';
+            edit.dataset.editInstitutionService = '';
+            const toggle = element('button', 'btn-soft rounded-lg px-3 py-1.5 text-xs', service.active ? serviceMessages.deactivate : serviceMessages.activate);
+            toggle.type = 'button';
+            toggle.dataset.toggleInstitutionService = '';
+            actionGroup.append(edit, toggle);
+            actions.append(actionGroup);
+            row.append(actions);
+            body.append(row);
+        });
+        table.append(head, body);
+        serviceList.replaceChildren(table);
+    };
+
+    const loadInstitutionServices = async () => {
+        if (!serviceList) return;
+        serviceList.setAttribute('aria-busy', 'true');
+        serviceList.replaceChildren(element('p', 'py-4 text-sm text-ink/55', serviceMessages.loading));
+        try {
+            renderServiceRows(await request(`${apiRoot}/services`) || []);
+            return true;
+        } catch (_) {
+            serviceList.replaceChildren(element('p', 'rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700', serviceMessages.loadError));
+            return false;
+        } finally {
+            serviceList.setAttribute('aria-busy', 'false');
+        }
+    };
+
+    const openServiceDialog = service => {
+        if (!serviceDialog || !serviceForm) return;
+        editingServiceId = service?.id ?? null;
+        serviceForm.reset();
+        serviceForm.elements.serviceType.value = service?.serviceType || '';
+        serviceForm.elements.category.value = service?.category || '';
+        serviceForm.elements.durationMinutes.value = service?.durationMinutes || 30;
+        serviceForm.elements.chargeInformation.value = service?.chargeInformation || '';
+        byId('institutionServiceDialogTitle').textContent = service
+            ? serviceForm.dataset.editTitle : serviceForm.dataset.createTitle;
+        serviceFeedback.textContent = '';
+        if (typeof serviceDialog.showModal === 'function') serviceDialog.showModal();
+        else serviceDialog.setAttribute('open', '');
+    };
+
+    root.querySelectorAll('[data-open-service-dialog]').forEach(button => {
+        button.addEventListener('click', () => openServiceDialog());
+    });
+    serviceDialog?.querySelectorAll('[data-close-service-dialog]').forEach(button => {
+        button.addEventListener('click', () => serviceDialog.close());
+    });
+    serviceList?.addEventListener('click', async event => {
+        const row = event.target.closest('[data-service-id]');
+        if (!row) return;
+        if (event.target.closest('[data-edit-institution-service]')) {
+            openServiceDialog({
+                id: Number(row.dataset.serviceId),
+                category: row.dataset.serviceCategoryId,
+                serviceType: row.querySelector('[data-service-name]')?.textContent || row.cells[0].textContent,
+                durationMinutes: Number(row.querySelector('[data-service-duration]')?.textContent || row.cells[2].textContent),
+                chargeInformation: row.querySelector('[data-service-charge]')?.textContent === '—'
+                    ? '' : (row.querySelector('[data-service-charge]')?.textContent || row.cells[3].textContent)
+            });
+            return;
+        }
+        if (!event.target.closest('[data-toggle-institution-service]')) return;
+        const active = row.dataset.serviceActive !== 'true';
+        const button = event.target.closest('[data-toggle-institution-service]');
+        button.disabled = true;
+        try {
+            await request(`${apiRoot}/services/${encodeURIComponent(row.dataset.serviceId)}/active`, 'PATCH', { active });
+            const loaded = await loadInstitutionServices();
+            if (page === 'providers') await refreshAssignableServices();
+            if (loaded) showMessage(active ? serviceMessages.activated : serviceMessages.deactivated, false);
+        } catch (_) {
+            button.disabled = false;
+            showMessage(serviceMessages.saveError, true);
+        }
+    });
+
+    serviceForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!serviceForm.reportValidity()) return;
+        const formData = new FormData(serviceForm);
+        const payload = {
+            category: formData.get('category'),
+            serviceType: String(formData.get('serviceType') || '').trim(),
+            durationMinutes: Number(formData.get('durationMinutes')),
+            chargeInformation: emptyToNull(formData.get('chargeInformation'))
+        };
+        const saveButton = serviceForm.querySelector('button[type="submit"]');
+        saveButton.disabled = true;
+        serviceForm.setAttribute('aria-busy', 'true');
+        serviceFeedback.textContent = '';
+        try {
+            const path = editingServiceId == null
+                ? `${apiRoot}/services`
+                : `${apiRoot}/services/${encodeURIComponent(editingServiceId)}`;
+            const created = await request(path, editingServiceId == null ? 'POST' : 'PUT', payload);
+            const loaded = page !== 'services' || await loadInstitutionServices();
+            if (page === 'providers') await refreshAssignableServices(created.id);
+            serviceDialog.close();
+            if (page === 'services' && loaded) showMessage(editingServiceId == null ? serviceMessages.created : serviceMessages.updated, false);
+        } catch (_) {
+            serviceFeedback.textContent = serviceMessages.saveError || serviceForm.dataset.error;
+            serviceFeedback.className = 'min-h-5 text-sm text-red-700';
+        } finally {
+            saveButton.disabled = false;
+            serviceForm.removeAttribute('aria-busy');
+        }
+    });
+
+    if (page === 'services') loadInstitutionServices();
+    if (page === 'providers') refreshAssignableServices().catch(() => showMessage(serviceMessages.loadError, true));
+
     const loadPermissions = async () => {
         if (!canManageRoles) return;
         state.permissions = await request(`${apiRoot}/permissions`) || [];
@@ -294,13 +475,8 @@
                 const header = element('div', 'flex flex-wrap items-start justify-between gap-3');
                 const summary = element('div');
                 summary.append(element('h3', 'font-semibold text-ink', provider.name));
-                const metaParts = [
-                    provider.serviceType || provider.category || 'Provider',
-                    provider.serviceMode,
-                    provider.location
-                ].filter(Boolean);
-                summary.append(element('p', 'mt-1 text-sm text-ink/55', metaParts.join(' · ')));
-                summary.append(element('p', 'mt-1 text-xs text-ink/50', provider.active ? 'Active' : 'Inactive'));
+                summary.append(element('p', 'mt-1 text-sm text-ink/55', provider.serviceType || provider.category || 'Provider'));
+                summary.append(element('p', 'mt-1 text-xs text-ink/55', [provider.location, provider.serviceMode].filter(Boolean).join(' ? ')));
                 header.append(summary);
 
                 const badges = element('div', 'flex flex-wrap items-center gap-2');
@@ -361,7 +537,9 @@
     const buildProviderEditForm = (provider, summary, saveProvider) => {
         const form = element('form', 'mt-3 grid gap-3 sm:grid-cols-2');
         const initial = {};
-        const field = (labelText, name, type, attrs = {}, tag = 'input') => {
+        const labels = byId('institutionalProviderEditLabels')?.dataset || {};
+        const label = (key, fallback) => labels[key] || fallback;
+        const field = (labelText, name, type, attrs = {}, tag = 'input', parent = form) => {
             const label = element('label', 'text-xs font-medium text-ink/75', labelText);
             const input = document.createElement(tag);
             input.className = 'field mt-1 w-full';
@@ -382,32 +560,26 @@
             }
             initial[name] = String(input.value);
             label.append(input);
-            form.append(label);
+            parent.append(label);
             return input;
         };
 
-        field('Name (re-verification required)', 'name', 'text', { maxLength: 150, required: true });
-        field('Specialisation (re-verification required)', 'specialisation', 'text', { maxLength: 200 });
-        field('Service (re-verification required)', 'serviceId', null, {}, 'select');
-        field('Service mode (re-verification required)', 'serviceMode', null, {}, 'select');
-        field('Location (re-verification required)', 'location', 'text', { maxLength: 200 });
-        field('Response deadline (hours)', 'responseDeadlineHours', 'number', { min: 1, required: true });
-        field('Min lead time (hours)', 'minLeadTimeHours', 'number', { min: 0 });
-        field('Cancellation cutoff (hours)', 'cancellationCutoffHours', 'number', { min: 0 });
-        field('No-show restriction (hours)', 'noShowRestrictionHours', 'number', { min: 0 });
-        field('Cancellation rule', 'cancellationRule', 'text', { maxLength: 500 });
-        field('No-show rule', 'noShowRule', 'text', { maxLength: 500 });
-        field('Identity details (re-verification required)', 'identityDetails', null, { maxLength: 2000, rows: 2 }, 'textarea');
-        field('Qualifications (re-verification required)', 'qualifications', null, { maxLength: 2000, rows: 2 }, 'textarea');
-        field('Biography (re-verification required)', 'biography', null, { maxLength: 4000, rows: 3 }, 'textarea');
-        field('Certifications (re-verification required)', 'certifications', null, { maxLength: 2000, rows: 2 }, 'textarea');
-        field('Professional experience (years)', 'experienceYears', 'number', { min: 0, step: 1 });
-        field('Languages (re-verification required)', 'languages', 'text', { maxLength: 200 });
-        field('Public description (re-verification required)', 'publicDescription', null, { maxLength: 2000, rows: 3 }, 'textarea');
-        field('Timezone (for example, Africa/Dar_es_Salaam)', 'timezone', 'text', { maxLength: 60 });
-        form.append(element('p', 'text-xs text-ink/55 sm:col-span-2',
-            'Verified profile changes remain pending until re-verification. Blank optional profile fields are left unchanged.'));
-        const save = element('button', 'btn-primary rounded-xl px-4 py-2 text-xs font-semibold', 'Save provider changes');
+        field(label('name', 'Name'), 'name', 'text', { maxLength: 150, required: true });
+        field(label('service', 'Assigned service'), 'serviceId', null, { required: true }, 'select');
+        field(label('mode', 'Service mode'), 'serviceMode', null, { required: true }, 'select');
+        field(label('location', 'Location'), 'location', 'text', { maxLength: 200, required: true });
+        field(label('description', 'Public description (optional)'), 'publicDescription', null, { maxLength: 2000, rows: 3 }, 'textarea');
+        field(label('experience', 'Professional experience in years (optional)'), 'experienceYears', 'number', { min: 0, step: 1 });
+        const policies = element('fieldset', 'grid gap-3 rounded-xl border border-ink/10 p-3 sm:col-span-2 sm:grid-cols-2');
+        policies.append(element('legend', 'px-1 text-sm font-semibold text-ink', label('policies', 'Booking policies')));
+        field(label('response', 'Response deadline (hours)'), 'responseDeadlineHours', 'number', { min: 1, required: true }, 'input', policies);
+        field(label('lead', 'Minimum lead time (hours)'), 'minLeadTimeHours', 'number', { min: 0 }, 'input', policies);
+        field(label('cutoff', 'Cancellation cutoff (hours)'), 'cancellationCutoffHours', 'number', { min: 0 }, 'input', policies);
+        field(label('restriction', 'No-show restriction (hours)'), 'noShowRestrictionHours', 'number', { min: 0 }, 'input', policies);
+        field(label('cancelRule', 'Cancellation rule'), 'cancellationRule', 'text', { maxLength: 500 }, 'input', policies);
+        field(label('noShowRule', 'No-show rule'), 'noShowRule', 'text', { maxLength: 500 }, 'input', policies);
+        form.append(policies);
+        const save = element('button', 'btn-primary rounded-xl px-4 py-2 text-xs font-semibold', label('save', 'Save provider changes'));
         save.type = 'submit';
         form.append(save);
         form.addEventListener('submit', event => {
@@ -430,7 +602,7 @@
                 }
             });
             if (!Object.keys(payload).length) return showMessage('No provider changes to save.', false);
-            withFeedback(() => saveProvider(payload), 'Provider updated. Verified profile changes wait for re-verification.', form);
+            withFeedback(() => saveProvider(payload), 'Provider updated.', form);
         });
         return form;
     };
@@ -701,21 +873,19 @@
 
     const loadSchedules = async () => {
         const providerId = byId('scheduleProvider')?.value;
-        const list = byId('scheduleList');
-        const blockedDatesList = byId('blockedDatesList');
-        if (!providerId || !list) {
-            if (list) list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view its schedule.'));
-            if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to view unavailable dates.'));
+        const list = page === 'working-schedule' ? byId('recurrenceList') : page === 'availability' ? byId('scheduleList') : byId('blockedDatesList');
+        const blockedDatesList = page === 'unavailable' ? byId('blockedDatesList') : null;
+        if (!list) return;
+        if (!providerId) {
+            list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Choose a provider to continue.'));
             return;
         }
-        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading availability…'));
+        list.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading…'));
         if (blockedDatesList) blockedDatesList.replaceChildren(element('p', 'py-3 text-sm text-ink/55', 'Loading unavailable dates…'));
         try {
-            const [slots, recurrences, blockedDates] = await Promise.all([
-                request(`/api/providers/${providerId}/availability`),
-                request(`/api/providers/${providerId}/availability/recurrences`),
-                request(`/api/providers/${providerId}/blocked-dates`)
-            ]);
+            const slots = page === 'availability' ? await request(`/api/providers/${providerId}/availability`) : [];
+            const recurrences = page === 'working-schedule' ? await request(`/api/providers/${providerId}/availability/recurrences`) : [];
+            const blockedDates = page === 'unavailable' ? await request(`/api/providers/${providerId}/blocked-dates`) : [];
             list.replaceChildren();
             (slots || []).forEach(slot => {
                 const card = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 bg-cream/60 p-3');
@@ -796,11 +966,11 @@
                 const card = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/15 bg-brand/[.04] p-3');
                 card.append(element('p', 'text-sm text-ink/75',
                     `Weekly · day ${rule.dayOfWeek} · ${rule.startTime}–${rule.endTime} · ${rule.validFrom} to ${rule.validUntil}`));
-                card.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
+                card.append(actionButton(rule.active ? 'Deactivate' : 'Activate', 'btn-soft rounded-lg px-3 py-1.5 text-xs font-semibold',
                     button => withFeedback(async () => {
-                        await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}`, 'DELETE');
+                        await request(`/api/providers/${providerId}/availability/recurrences/${rule.id}/active`, 'PATCH', { active: !rule.active });
                         await loadSchedules();
-                    }, 'Recurring schedule removed.', button)));
+                    }, 'Working schedule updated.', button)));
                 list.append(card);
             });
             if (!(slots || []).length && !(recurrences || []).length) {
@@ -810,7 +980,8 @@
                 blockedDatesList.replaceChildren();
                 (blockedDates || []).forEach(entry => {
                     const row = element('article', 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/10 bg-cream/60 p-3');
-                    row.append(element('p', 'text-sm text-ink/75', `${entry.blockedDate}${entry.reason ? ` · ${entry.reason}` : ''}`));
+                    const timed = entry.startTime && entry.endTime && (entry.startTime !== '00:00:00' || entry.endTime !== '23:59:59');
+                    row.append(element('p', 'text-sm text-ink/75', `${entry.blockedDate}${timed ? ` · ${entry.startTime}–${entry.endTime}` : ''}${entry.reason ? ` · ${entry.reason}` : ''}`));
                     row.append(actionButton('Remove', 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700',
                         button => withFeedback(async () => {
                             await request(`/api/providers/${providerId}/blocked-dates/${entry.id}`, 'DELETE');
@@ -974,8 +1145,9 @@
             await request(`${apiRoot}/providers`, 'POST', {
                 name: emptyToNull(form.get('name')),
                 serviceId: Number(form.get('serviceId')),
-                specialisation: emptyToNull(form.get('specialisation')),
                 serviceMode: form.get('serviceMode'),
+                publicDescription: emptyToNull(form.get('publicDescription')),
+                experienceYears: numberOrNull(form.get('experienceYears')),
                 responseDeadlineHours: Number(form.get('responseDeadlineHours')),
                 cancellationRule: emptyToNull(form.get('cancellationRule')),
                 location: emptyToNull(form.get('location')),
@@ -1062,6 +1234,8 @@
         withFeedback(async () => {
             await request(`/api/providers/${providerId}/blocked-dates`, 'POST', {
                 blockedDate,
+                startTime: emptyToNull(form.get('startTime')),
+                endTime: emptyToNull(form.get('endTime')),
                 reason: emptyToNull(form.get('reason'))
             });
             formElement.reset();
@@ -1082,7 +1256,7 @@
                 endTime: form.get('endTime'),
                 capacity: Number(form.get('capacity')),
                 validFrom: form.get('validFrom'),
-                validUntil: form.get('validUntil')
+                validUntil: null
             });
             formElement.reset();
             await loadSchedules();
@@ -1132,8 +1306,9 @@
                 await renderStaff();
             } else if (page === 'providers') {
                 await loadProviders();
-            } else if (page === 'schedules') {
-                await Promise.all([loadProviders(), loadSchedules()]);
+            } else if (['working-schedule', 'availability', 'unavailable'].includes(page)) {
+                await loadProviders();
+                await loadSchedules();
             } else if (page === 'appointments') {
                 await Promise.all([loadBookings(), loadReschedules()]);
             } else if (page === 'audit') {

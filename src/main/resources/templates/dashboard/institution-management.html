@@ -5,6 +5,22 @@
       th:attr="data-institution-id=${institutionId},
                data-is-primary-manager=${isPrimaryManager},
                data-page=${page},
+               data-service-loading=#{institution.services.loading},
+               data-service-empty=#{institution.services.empty},
+               data-service-load-error=#{institution.services.loadError},
+               data-service-save-error=#{institution.services.saveError},
+               data-service-created=#{institution.services.created},
+               data-service-updated=#{institution.services.updated},
+               data-service-activated=#{institution.services.activated},
+               data-service-deactivated=#{institution.services.deactivated},
+               data-service-active=#{institution.services.active},
+               data-service-inactive=#{institution.services.inactive},
+               data-service-edit=#{institution.services.edit},
+               data-service-activate=#{institution.services.activate},
+               data-service-deactivate=#{institution.services.deactivate},
+               data-service-duration-suffix=#{institution.services.durationSuffix},
+               data-service-category-institutional=#{service.category.INSTITUTIONAL},
+               data-service-category-healthcare=#{service.category.HEALTHCARE},
                data-staff-loading=#{institution.staff.loading},
                data-staff-empty=#{institution.staff.empty},
                data-staff-no-results=#{institution.staff.noResults},
@@ -275,31 +291,32 @@
                 </div>
                 <button id="refreshProviders" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
             </div>
-            <p class="text-sm text-ink/60">Create and manage provider records for your institution. Institutions are responsible for the qualifications and permissions required for their services.</p>
+            <p class="text-sm text-ink/60">Institutions select and hire providers for their services.</p>
 
             <details th:if="${canManageProviders}" class="mt-4 rounded-2xl border border-brand/15 bg-brand/[.04] p-4">
                 <summary class="cursor-pointer text-sm font-semibold text-brand">Add institutional provider</summary>
                 <form id="createProviderForm" class="mt-4 grid gap-3 sm:grid-cols-2">
-                    <label class="text-sm font-medium text-ink">Full name
+                    <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.name}">Name</span>
                         <input class="field mt-1 w-full" name="name" required maxlength="150">
                     </label>
-                    <label class="text-sm font-medium text-ink">Service
-                        <select class="field mt-1 w-full" name="serviceId" required>
-                            <option value="">Choose service</option>
+                    <div class="text-sm font-medium text-ink">
+                        <label for="createProviderService" th:text="#{institution.services.service}">Service</label>
+                        <span class="mt-1 flex items-center gap-2">
+                        <select id="createProviderService" class="field mt-1 w-full" name="serviceId" required th:attr="data-choose-service=#{institution.services.chooseService}">
+                            <option value="" th:text="#{institution.services.chooseService}">Choose service</option>
                             <option th:each="service : ${institutionalServices}" th:value="${service.id}"
-                                    th:text="${service.serviceType + ' (' + service.category + ')'}">Service</option>
+                                    th:text="${service.serviceType + ' (' + #messages.msg('service.category.' + service.category.name()) + ')'}">Service</option>
                         </select>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Specialisation
-                        <input class="field mt-1 w-full" name="specialisation" maxlength="200">
-                    </label>
-                    <label class="text-sm font-medium text-ink">Service mode
+                        <button type="button" class="btn-soft shrink-0 rounded-xl px-3 py-2 text-xs font-semibold" data-open-service-dialog th:text="#{institution.services.add}">Add service</button>
+                        </span>
+                    </div>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.serviceMode}">Service mode</span>
                         <select class="field mt-1 w-full" name="serviceMode" required>
                             <option th:each="mode : ${serviceModes}" th:value="${mode}" th:text="${mode}">IN_PERSON</option>
                         </select>
                     </label>
                     <fieldset class="sm:col-span-2 grid gap-3 sm:grid-cols-3" data-tz-location>
-                        <legend class="text-sm font-semibold text-ink">Provider location</legend>
+                        <legend class="text-sm font-semibold text-ink" th:text="#{institution.provider.location}">Location</legend>
                         <label class="text-sm font-medium text-ink">Country
                             <input class="field mt-1 w-full bg-cream/70" value="Tanzania" readonly>
                         </label>
@@ -311,24 +328,33 @@
                         </label>
                         <input type="hidden" name="location" data-tz-location-value>
                     </fieldset>
-                    <label class="text-sm font-medium text-ink">Response deadline (hours)
-                        <input class="field mt-1 w-full" name="responseDeadlineHours" type="number" min="1" value="48" required>
+                    <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.publicDescription}">Public description (optional)</span>
+                        <textarea class="field mt-1 w-full" name="publicDescription" maxlength="2000" rows="3"></textarea>
                     </label>
-                    <label class="text-sm font-medium text-ink">Min lead time (hours)
-                        <input class="field mt-1 w-full" name="minLeadTimeHours" type="number" min="0" value="0">
+                    <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.experience}">Professional experience in years (optional)</span>
+                        <input class="field mt-1 w-full" name="experienceYears" type="number" min="0" step="1">
                     </label>
-                    <label class="text-sm font-medium text-ink">Cancellation cutoff (hours)
-                        <input class="field mt-1 w-full" name="cancellationCutoffHours" type="number" min="0" value="24">
-                    </label>
-                    <label class="text-sm font-medium text-ink sm:col-span-2">Cancellation rule
-                        <input class="field mt-1 w-full" name="cancellationRule" required maxlength="500" value="Cancel before the appointment cutoff.">
-                    </label>
-                    <label class="text-sm font-medium text-ink">No-show restriction (hours)
-                        <input class="field mt-1 w-full" name="noShowRestrictionHours" type="number" min="0" value="24">
-                    </label>
-                    <label class="text-sm font-medium text-ink sm:col-span-2">No-show rule
-                        <input class="field mt-1 w-full" name="noShowRule" maxlength="500">
-                    </label>
+                    <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-ink/10 p-3 sm:grid-cols-2">
+                        <legend class="px-1 text-sm font-semibold text-ink" th:text="#{institution.provider.bookingPolicies}">Booking policies</legend>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.responseDeadline}">Response deadline (hours)</span>
+                            <input class="field mt-1 w-full" name="responseDeadlineHours" type="number" min="1" value="48" required>
+                        </label>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.minimumLeadTime}">Minimum lead time (hours)</span>
+                            <input class="field mt-1 w-full" name="minLeadTimeHours" type="number" min="0" value="0">
+                        </label>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.cancellationCutoff}">Cancellation cutoff (hours)</span>
+                            <input class="field mt-1 w-full" name="cancellationCutoffHours" type="number" min="0" value="24">
+                        </label>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.noShowRestriction}">No-show restriction (hours)</span>
+                            <input class="field mt-1 w-full" name="noShowRestrictionHours" type="number" min="0" value="24">
+                        </label>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.cancellationRule}">Cancellation rule</span>
+                            <input class="field mt-1 w-full" name="cancellationRule" required maxlength="500" value="Cancel before the appointment cutoff.">
+                        </label>
+                        <label class="text-sm font-medium text-ink"><span th:text="#{institution.provider.noShowRule}">No-show rule</span>
+                            <input class="field mt-1 w-full" name="noShowRule" maxlength="500">
+                        </label>
+                    </fieldset>
                     <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Create provider</button>
                 </form>
             </details>
@@ -338,10 +364,11 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="font-semibold text-ink" th:text="${provider.name}">Provider</h3>
-                            <p class="text-sm text-ink/55" th:text="${provider.category != null ? provider.category : provider.serviceType}">Service</p>
+                            <p class="text-sm text-ink/55" th:text="${provider.serviceType}">Assigned service</p>
+                            <p class="text-xs text-ink/55" th:text="${(provider.location != null ? provider.location : 'Location not set') + ' · ' + provider.serviceMode}">Location · Service mode</p>
                         </div>
                         <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-semibold text-brand"
-                              th:text="${!provider.active ? 'Inactive' : (provider.published ? 'Published' : 'Not published')}">Status</span>
+                              th:text="${provider.active ? 'Active' : 'Inactive'}">Status</span>
                     </div>
                 </article>
                 <p th:if="${institutionProviders == null or #lists.isEmpty(institutionProviders)}" class="rounded-xl bg-cream/70 p-4 text-sm text-ink/55">No providers are available in your permitted provider scope.</p>
@@ -353,100 +380,81 @@
             <template id="serviceModeOptions">
                 <option th:each="mode : ${serviceModes}" th:value="${mode}" th:text="${mode}"></option>
             </template>
+            <template id="institutionalProviderEditLabels" th:attr="data-name=#{institution.provider.name},data-service=#{institution.provider.assignedService},data-mode=#{institution.provider.serviceMode},data-location=#{institution.provider.location},data-description=#{institution.provider.publicDescription},data-experience=#{institution.provider.experience},data-policies=#{institution.provider.bookingPolicies},data-response=#{institution.provider.responseDeadline},data-lead=#{institution.provider.minimumLeadTime},data-cutoff=#{institution.provider.cancellationCutoff},data-restriction=#{institution.provider.noShowRestriction},data-cancel-rule=#{institution.provider.cancellationRule},data-no-show-rule=#{institution.provider.noShowRule},data-save=#{institution.provider.save}"></template>
             <template id="institutionalServiceOptions">
                 <option th:each="service : ${institutionalServices}" th:value="${service.id}"
-                        th:text="${service.serviceType + ' (' + service.category + ')'}"></option>
+                        th:text="${service.serviceType + ' (' + #messages.msg('service.category.' + service.category.name()) + ')'}"></option>
             </template>
         </section>
 
         <section id="institution-services" th:if="${page == 'services' and canManageProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="institutionServicesTitle">
-            <h2 id="institutionServicesTitle" class="font-display text-2xl text-ink" th:text="#{institution.services.title}">Institution services</h2>
-            <ul class="mt-4 divide-y divide-ink/10">
-                <li th:each="service : ${institutionalServices}" class="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <span class="font-medium text-ink" th:text="${service.serviceType}">Service</span>
-                    <span class="text-sm text-ink/60" th:text="${#messages.msg('service.category.' + service.category.name())}">Category</span>
-                </li>
-            </ul>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="institutionServicesTitle" class="font-display text-2xl text-ink" th:text="#{institution.services.title}">Institution services</h2>
+                <button type="button" class="btn-primary rounded-xl px-4 py-2 text-sm font-semibold" data-open-service-dialog th:text="#{institution.services.add}">Add service</button>
+            </div>
+            <div id="institutionServiceList" class="mt-4" aria-live="polite" aria-busy="false">
+                <table class="w-full text-left text-sm">
+                    <thead><tr><th class="py-2" th:text="#{institution.services.name}">Service</th><th th:text="#{institution.services.category}">Category</th><th th:text="#{institution.services.duration}">Duration</th><th th:text="#{institution.services.charge}">Charge information</th><th th:text="#{institution.services.status}">Status</th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="service : ${institutionOwnedServices}" class="border-t border-ink/10" th:attr="data-service-id=${service.id},data-service-category-id=${service.category},data-service-active=${service.active}">
+                        <td class="py-3 font-medium" data-service-name th:text="${service.serviceType}">Service</td>
+                        <td data-service-category th:text="${#messages.msg('service.category.' + service.category.name())}">Category</td>
+                        <td data-service-duration th:text="${service.durationMinutes}">30</td>
+                        <td data-service-charge th:text="${service.chargeInformation != null ? service.chargeInformation : '—'}">—</td>
+                        <td data-service-status th:text="${service.active ? #messages.msg('institution.services.active') : #messages.msg('institution.services.inactive')}">Active</td>
+                        <td class="py-2"><div class="flex gap-2"><button type="button" class="btn-soft rounded-lg px-3 py-1.5 text-xs" data-edit-institution-service th:text="#{institution.services.edit}">Edit</button><button type="button" class="btn-soft rounded-lg px-3 py-1.5 text-xs" data-toggle-institution-service th:text="${service.active ? #messages.msg('institution.services.deactivate') : #messages.msg('institution.services.activate')}">Deactivate</button></div></td>
+                    </tr>
+                    </tbody>
+                </table>
+                <p th:if="${#lists.isEmpty(institutionOwnedServices)}" class="mt-3 rounded-xl bg-cream/70 p-4 text-sm text-ink/55" th:text="#{institution.services.empty}">No institution services yet.</p>
+            </div>
             <a class="btn-soft mt-4 inline-flex rounded-xl px-4 py-2 text-sm font-semibold" th:href="@{/dashboard/institution/providers}" th:text="#{institution.services.providersLink}">Manage providers</a>
         </section>
 
-        <section id="institution-schedules" data-institution-operation="schedules" th:if="${page == 'schedules' and canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="scheduleTitle">
-            <div class="mb-5 flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-[.18em] text-brand">AVAILABILITY</p>
-                    <h2 id="scheduleTitle" class="font-display mt-1 text-2xl text-ink">Provider schedules</h2>
-                </div>
-                <button id="refreshSchedules" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold">Refresh</button>
-            </div>
-            <label class="block text-sm font-medium text-ink">Provider
-                <select id="scheduleProvider" class="field mt-1 w-full" required>
-                    <option value="">Choose provider</option>
-                    <option th:each="provider : ${institutionProviders}" th:value="${provider.id}" th:text="${provider.name}"></option>
-                </select>
-            </label>
-            <form id="createSlotForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
-                <label class="text-sm font-medium text-ink">Starts
-                    <input class="field mt-1 w-full" name="startTime" type="datetime-local" required>
-                </label>
-                <label class="text-sm font-medium text-ink">Ends
-                    <input class="field mt-1 w-full" name="endTime" type="datetime-local" required>
-                </label>
-                <label class="text-sm font-medium text-ink">Capacity
-                    <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
-                </label>
-                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Add availability</button>
+        <dialog id="institutionServiceDialog" class="w-[min(94vw,32rem)] rounded-[1.5rem] border border-ink/10 bg-cream p-0 text-ink shadow-soft" th:if="${(page == 'services' or page == 'providers') and canManageProviders}">
+            <form id="institutionServiceForm" class="grid gap-4 p-6" th:attr="data-create-title=#{institution.services.add},data-edit-title=#{institution.services.edit},data-error=#{institution.services.saveError}">
+                <div class="flex items-start justify-between gap-3"><h2 id="institutionServiceDialogTitle" class="font-display text-xl" th:text="#{institution.services.add}">Add service</h2><button type="button" class="btn-soft rounded-lg px-3 py-1" data-close-service-dialog th:attr="aria-label=#{nav.closeMenu}">×</button></div>
+                <label class="grid gap-1 text-sm font-medium"><span th:text="#{institution.services.name}">Service name</span><input class="field" name="serviceType" maxlength="100" required></label>
+                <label class="grid gap-1 text-sm font-medium"><span th:text="#{institution.services.category}">Category</span><select class="field" name="category" required><option value="" th:text="#{institution.services.chooseCategory}">Choose category</option><option th:each="category : ${institutionServiceCategories}" th:value="${category}" th:text="#{${'service.category.' + category.name()}}">Category</option></select></label>
+                <label class="grid gap-1 text-sm font-medium"><span th:text="#{institution.services.duration}">Duration (minutes)</span><input class="field" name="durationMinutes" type="number" min="1" value="30" required></label>
+                <label class="grid gap-1 text-sm font-medium"><span th:text="#{institution.services.charge}">Charge information (optional)</span><input class="field" name="chargeInformation" maxlength="255"></label>
+                <p id="institutionServiceFeedback" class="min-h-5 text-sm" role="status" aria-live="polite"></p>
+                <div class="flex justify-end gap-2"><button type="button" class="btn-soft rounded-xl px-4 py-2" data-close-service-dialog th:text="#{institution.services.cancel}">Cancel</button><button class="btn-primary rounded-xl px-4 py-2 font-semibold" type="submit" th:text="#{institution.services.save}">Save service</button></div>
             </form>
-            <div id="scheduleList" class="mt-4 space-y-3"></div>
-            <section class="mt-5 rounded-2xl border border-ink/10 p-4" aria-labelledby="unavailableDatesTitle">
-                <h3 id="unavailableDatesTitle" class="font-display text-xl text-ink">Unavailable dates</h3>
-                <p class="mt-1 text-sm text-ink/55">Mark dates when this provider cannot accept appointments.</p>
-                <form id="blockedDateForm" class="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                    <label class="text-sm font-medium text-ink">Date
-                        <input class="field mt-1 w-full" name="blockedDate" type="date" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Reason <span class="text-ink/45">(optional)</span>
-                        <input class="field mt-1 w-full" name="reason" maxlength="255">
-                    </label>
-                    <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Add unavailable date</button>
-                </form>
-                <div id="blockedDatesList" class="mt-3 space-y-2" aria-live="polite"></div>
-            </section>
-            <details class="mt-5 rounded-2xl border border-ink/10 p-4">
-                <summary class="cursor-pointer font-semibold text-ink">Create a recurring schedule</summary>
-                <form id="createRecurrenceForm" class="mt-4 grid gap-3 sm:grid-cols-2">
-                    <label class="text-sm font-medium text-ink">Day
-                        <select class="field mt-1 w-full" name="dayOfWeek" required>
-                            <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
-                            <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
-                        </select>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Capacity
-                        <input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Start time
-                        <input class="field mt-1 w-full" name="startTime" type="time" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">End time
-                        <input class="field mt-1 w-full" name="endTime" type="time" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Valid from
-                        <input class="field mt-1 w-full" name="validFrom" type="date" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Valid until
-                        <input class="field mt-1 w-full" name="validUntil" type="date" required>
-                    </label>
-                    <button class="btn-primary rounded-xl px-4 py-2.5 text-sm font-semibold sm:col-span-2" type="submit">Save recurring schedule</button>
-                </form>
-                <form id="generateRecurrenceForm" class="mt-4 grid gap-3 sm:grid-cols-3">
-                    <label class="text-sm font-medium text-ink">Generate from
-                        <input class="field mt-1 w-full" name="from" type="date" required>
-                    </label>
-                    <label class="text-sm font-medium text-ink">Generate through
-                        <input class="field mt-1 w-full" name="to" type="date" required>
-                    </label>
-                    <button class="btn-soft self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit">Generate slots</button>
-                </form>
-            </details>
+        </dialog>
+
+        <section id="institution-working-schedule" th:if="${page == 'working-schedule' and canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="workingScheduleTitle">
+            <h2 id="workingScheduleTitle" class="font-display text-2xl text-ink" th:text="#{institution.schedule.workingTitle}">Regular working schedule</h2>
+            <label class="mt-4 block text-sm font-medium text-ink" th:text="#{institution.schedule.provider}">Provider
+                <select id="scheduleProvider" class="field mt-1 w-full" required><option value="">Choose provider</option><option th:each="provider : ${institutionProviders}" th:value="${provider.id}" th:text="${provider.name}"></option></select>
+            </label>
+            <form id="createRecurrenceForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink"><span th:text="#{institution.schedule.day}">Day</span><select class="field mt-1 w-full" name="dayOfWeek" required><option value="1" th:text="#{provider.availability.monday}">Monday</option><option value="2" th:text="#{provider.availability.tuesday}">Tuesday</option><option value="3" th:text="#{provider.availability.wednesday}">Wednesday</option><option value="4" th:text="#{provider.availability.thursday}">Thursday</option><option value="5" th:text="#{provider.availability.friday}">Friday</option><option value="6" th:text="#{provider.availability.saturday}">Saturday</option><option value="7" th:text="#{provider.availability.sunday}">Sunday</option></select></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.capacity}">Capacity</span><input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startTime}">Start time</span><input class="field mt-1 w-full" name="startTime" type="time" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.endTime}">End time</span><input class="field mt-1 w-full" name="endTime" type="time" required></label>
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.validFrom}">Valid from</span><input class="field mt-1 w-full" name="validFrom" type="date" required></label>
+                <button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit" th:text="#{provider.availability.saveSchedule}">Save schedule</button>
+            </form>
+            <div id="recurrenceList" class="mt-4 space-y-3" aria-live="polite"></div>
+        </section>
+
+        <section id="institution-availability" th:if="${page == 'availability' and canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="availabilityTitle">
+            <div class="flex items-center justify-between gap-3"><h2 id="availabilityTitle" class="font-display text-2xl text-ink" th:text="#{institution.schedule.availabilityNav}">Appointment availability</h2><button id="refreshSchedules" type="button" class="btn-soft rounded-xl px-3 py-2 text-sm font-semibold" th:text="#{provider.availability.refresh}">Refresh</button></div>
+            <label class="mt-4 block text-sm font-medium text-ink">Provider<select id="scheduleProvider" class="field mt-1 w-full" required><option value="">Choose provider</option><option th:each="provider : ${institutionProviders}" th:value="${provider.id}" th:text="${provider.name}"></option></select></label>
+            <form id="createSlotForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.slotStart}">Starts</span><input class="field mt-1 w-full" name="startTime" type="datetime-local" required></label><label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.slotEnd}">Ends</span><input class="field mt-1 w-full" name="endTime" type="datetime-local" required></label><label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.capacity}">Capacity</span><input class="field mt-1 w-full" name="capacity" type="number" min="1" value="1" required></label><button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit" th:text="#{provider.availability.addSlot}">Add availability</button>
+            </form>
+            <div id="scheduleList" class="mt-4 space-y-3" aria-live="polite"></div>
+        </section>
+
+        <section id="institution-unavailable" th:if="${page == 'unavailable' and canManageSchedules and canViewProviders}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="blockedDatesTitle">
+            <h2 id="blockedDatesTitle" class="font-display text-2xl text-ink" th:text="#{institution.schedule.unavailableNav}">Unavailable dates &amp; times</h2>
+            <label class="mt-4 block text-sm font-medium text-ink">Provider<select id="scheduleProvider" class="field mt-1 w-full" required><option value="">Choose provider</option><option th:each="provider : ${institutionProviders}" th:value="${provider.id}" th:text="${provider.name}"></option></select></label>
+            <form id="blockedDateForm" class="mt-4 grid gap-3 rounded-2xl border border-brand/15 bg-brand/[.04] p-4 sm:grid-cols-2">
+                <label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startDate}">Date</span><input class="field mt-1 w-full" name="blockedDate" type="date" required></label><label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.startTime}">Start time</span><input class="field mt-1 w-full" name="startTime" type="time"></label><label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.endTime}">End time</span><input class="field mt-1 w-full" name="endTime" type="time"></label><label class="text-sm font-medium text-ink"><span th:text="#{provider.availability.reason}">Reason (optional)</span><input class="field mt-1 w-full" name="reason" maxlength="255"></label><button class="btn-primary self-end rounded-xl px-4 py-2.5 text-sm font-semibold" type="submit" th:text="#{provider.availability.blockDate}">Block date or time</button>
+            </form>
+            <div id="blockedDatesList" class="mt-4 space-y-3" aria-live="polite"></div>
         </section>
 
         <section id="institution-appointments" data-institution-operation="appointments" th:if="${page == 'appointments' and (canViewBookings or canManageAppointments)}" class="glass rounded-[2rem] p-6 sm:p-7" aria-labelledby="appointmentsTitle">

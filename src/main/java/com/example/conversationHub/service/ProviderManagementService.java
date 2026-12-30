@@ -208,7 +208,7 @@ public class ProviderManagementService {
         Institution institution = requireApprovedInstitution(institutionId);
         roleService.ensureDefaultRoles(institution, actor);
         ServiceEntity service = requireService(request.serviceId());
-        requireInstitutionalService(service);
+        requireInstitutionalService(service, institutionId);
 
         Provider provider = buildProvider(
                 null,
@@ -225,6 +225,9 @@ public class ProviderManagementService {
         applyRegistrationDetails(provider, request.location(), null,
                 null, request.minLeadTimeHours(), request.cancellationCutoffHours(),
                 request.noShowRule(), request.noShowRestrictionHours());
+        provider.setPublicDescription(StringUtils.hasText(request.publicDescription())
+                ? request.publicDescription().trim() : null);
+        provider.setExperienceYears(request.experienceYears());
         provider.setActive(true);
         provider.setPublished(true);
         provider.setLifecycleStatus(ProviderLifecycleStatus.ACTIVE);
@@ -473,6 +476,13 @@ public class ProviderManagementService {
         accessService.requireProviderPermission(institutionId, providerId, username,
                 InstitutionPermission.PROVIDER_MANAGE);
         Provider provider = requireInstitutionProvider(institutionId, providerId);
+        if (request.location() != null && !StringUtils.hasText(request.location())) {
+            throw new IllegalArgumentException("Location is required");
+        }
+        validateLocationForMode(provider, request);
+        if (request.serviceId() != null) {
+            requireInstitutionalService(requireService(request.serviceId()), institutionId);
+        }
         applyDirectResubmissionFields(provider, request);
         auditService.record(actor, "PROVIDER_UPDATED", "PROVIDER", provider.getId());
     }
@@ -634,6 +644,14 @@ public class ProviderManagementService {
                 && service.getCategory() != ServiceCategory.HEALTHCARE) {
             throw new IllegalArgumentException(
                     "Institutional and healthcare providers cannot be independent");
+        }
+    }
+
+    private void requireInstitutionalService(ServiceEntity service, Long institutionId) {
+        requireInstitutionalService(service);
+        if (service.getInstitution() != null
+                && !Objects.equals(service.getInstitution().getId(), institutionId)) {
+            throw new ForbiddenException("Service belongs to another institution");
         }
     }
 

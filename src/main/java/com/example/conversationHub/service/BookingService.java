@@ -6,7 +6,9 @@ import com.example.conversationHub.domain.AvailabilitySlot;
 import com.example.conversationHub.domain.Booking;
 import com.example.conversationHub.domain.InstitutionMembership;
 import com.example.conversationHub.domain.Provider;
+import com.example.conversationHub.domain.ProviderServiceOffering;
 import com.example.conversationHub.domain.RescheduleRequest;
+import com.example.conversationHub.domain.ServiceEntity;
 import com.example.conversationHub.domain.enums.AccountType;
 import com.example.conversationHub.domain.enums.BookingStatus;
 import com.example.conversationHub.domain.enums.InstitutionPermission;
@@ -19,6 +21,7 @@ import com.example.conversationHub.repository.BookingRepository;
 import com.example.conversationHub.repository.InstitutionMembershipRepository;
 import com.example.conversationHub.repository.ProviderBlockedDateRepository;
 import com.example.conversationHub.repository.ProviderRepository;
+import com.example.conversationHub.repository.ProviderServiceOfferingRepository;
 import com.example.conversationHub.repository.RescheduleRequestRepository;
 import com.example.conversationHub.web.dto.BookingView;
 import com.example.conversationHub.web.dto.InstitutionBookingActionView;
@@ -46,6 +49,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final AppUserRepository userRepository;
     private final ProviderRepository providerRepository;
+    private final ProviderServiceOfferingRepository offeringRepository;
     private final AvailabilitySlotRepository slotRepository;
     private final AuditLogRepository auditLogRepository;
     private final NotificationService notificationService;
@@ -57,6 +61,7 @@ public class BookingService {
     public BookingService(BookingRepository bookingRepository,
                           AppUserRepository userRepository,
                           ProviderRepository providerRepository,
+                          ProviderServiceOfferingRepository offeringRepository,
                           AvailabilitySlotRepository slotRepository,
                           AuditLogRepository auditLogRepository,
                           NotificationService notificationService,
@@ -67,6 +72,7 @@ public class BookingService {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.providerRepository = providerRepository;
+        this.offeringRepository = offeringRepository;
         this.slotRepository = slotRepository;
         this.auditLogRepository = auditLogRepository;
         this.notificationService = notificationService;
@@ -91,15 +97,13 @@ public class BookingService {
                     "Booking is temporarily restricted until " + restrictedUntil);
         }
 
-        Provider provider = providerRepository.findById(request.providerId())
+        Provider provider = providerRepository.findByIdForUpdate(request.providerId())
                 .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
         if (!provider.isActive() || !provider.isPublished()
                 || provider.getLifecycleStatus() != com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE) {
             throw new IllegalArgumentException("Provider is not available for bookings");
         }
-        if (provider.getService() == null || !provider.getService().isActive()) {
-            throw new IllegalArgumentException("This service is not currently active");
-        }
+        BookingServiceSelection selectedService = resolveBookingService(provider, request.offeringId());
         if (provider.getInstitution() != null
                 && !provider.getInstitution().getStatus().isOperational()) {
             throw new IllegalArgumentException("Provider institution is not approved");
@@ -116,7 +120,8 @@ public class BookingService {
         Booking booking = new Booking();
         booking.setSeeker(seeker);
         booking.setProvider(provider);
-        booking.setService(provider.getService());
+        booking.setService(selectedService.catalogueService());
+        booking.setProviderOffering(selectedService.offering());
         booking.setSlot(slot);
         booking.setStatus(BookingStatus.PENDING);
         booking.setCapacityHeld(true);
@@ -134,6 +139,44 @@ public class BookingService {
         auditBooking(seeker, "BOOKING_REQUESTED", "BOOKING", saved.getId(), saved);
         return saved.getId();
     }
+
+    private BookingServiceSelection resolveBookingService(Provider provider, Long offeringId) {
+        ServiceEntity catalogueService = provider.getService();
+        if (catalogueService != null && !catalogueService.isActive()) {
+            throw new IllegalStateException("This service is not currently active");
+        }
+
+        if (offeringId != null) {
+            ProviderServiceOffering offering = offeringRepository.findByIdAndProviderId(
+                            offeringId, provider.getId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Selected service offering does not belong to this provider"));
+            if (!offering.isActive()) {
+                throw new IllegalArgumentException("Selected service offering is not currently active");
+            }
+            ServiceEntity offeredBase = offering.getBaseService();
+            if (offeredBase != null && !offeredBase.isActive()) offeredBase = null;
+            return new BookingServiceSelection(offeredBase != null ? offeredBase : catalogueService, offering);
+        }
+
+        if (catalogueService != null) return new BookingServiceSelection(catalogueService, null);
+
+        List<ProviderServiceOffering> activeOfferings = offeringRepository
+                .findByProviderIdAndActiveTrueOrderByNameAsc(provider.getId());
+        if (activeOfferings.size() == 1) {
+            ProviderServiceOffering offering = activeOfferings.get(0);
+            ServiceEntity offeredBase = offering.getBaseService();
+            if (offeredBase != null && !offeredBase.isActive()) offeredBase = null;
+            return new BookingServiceSelection(offeredBase, offering);
+        }
+        if (activeOfferings.size() > 1) {
+            throw new IllegalArgumentException("Choose an active service offering before requesting an appointment");
+        }
+        throw new IllegalArgumentException("This service is not currently active");
+    }
+
+    private record BookingServiceSelection(ServiceEntity catalogueService,
+                                           ProviderServiceOffering offering) { }
 
     public void approve(Long bookingId, String username, DecisionRequest decision) {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
@@ -749,9 +792,11 @@ public class BookingService {
         if (slot.isBlocked()) {
             throw new IllegalArgumentException("Slot is blocked");
         }
-        if (blockedDateRepository.existsByProviderIdAndBlockedDate(
-                provider.getId(), slot.getStartTime().toLocalDate())) {
-            throw new IllegalArgumentException("Provider is unavailable on this date");
+        if (slot.getRecurrence() != null && !slot.getRecurrence().isActive()) {
+            throw new IllegalArgumentException("This working schedule is inactive");
+        }
+        if (isBlockedPeriod(provider.getId(), slot.getStartTime(), slot.getEndTime())) {
+            throw new IllegalArgumentException("Provider is unavailable during this time");
         }
         if (!slot.getStartTime().isAfter(now)) {
             throw new IllegalArgumentException("Slot is in the past");
@@ -771,6 +816,9 @@ public class BookingService {
      * conflicting booking here.
      */
     private void validateSlotForApproval(Booking booking) {
+        if (booking.getProviderOffering() != null && !booking.getProviderOffering().isActive()) {
+            throw new IllegalArgumentException("The selected provider service is no longer active");
+        }
         validateSlotForApproval(booking.getSlot().getId(),
                 booking.isCapacityHeld() ? 1 : 0, booking.getProvider().getId());
     }
@@ -784,9 +832,11 @@ public class BookingService {
         if (slot.isBlocked()) {
             throw new IllegalArgumentException("Slot is no longer available");
         }
-        if (blockedDateRepository.existsByProviderIdAndBlockedDate(
-                providerId, slot.getStartTime().toLocalDate())) {
-            throw new IllegalArgumentException("Provider is unavailable on this date");
+        if (slot.getRecurrence() != null && !slot.getRecurrence().isActive()) {
+            throw new IllegalArgumentException("This working schedule is inactive");
+        }
+        if (isBlockedPeriod(providerId, slot.getStartTime(), slot.getEndTime())) {
+            throw new IllegalArgumentException("Provider is unavailable during this time");
         }
         if (!slot.getStartTime().isAfter(LocalDateTime.now())) {
             throw new IllegalArgumentException("Slot is in the past");
@@ -795,6 +845,18 @@ public class BookingService {
         if (heldByOther >= slot.getCapacity()) {
             throw new IllegalArgumentException("Slot is no longer available");
         }
+    }
+
+    private boolean isBlockedPeriod(Long providerId, LocalDateTime startTime, LocalDateTime endTime) {
+        return blockedDateRepository
+                .findByProviderIdAndBlockedDateBetweenOrderByBlockedDateAscStartTimeAsc(
+                        providerId, startTime.toLocalDate(), endTime.toLocalDate())
+                .stream()
+                .anyMatch(blocked -> {
+                    LocalDateTime blockedStart = blocked.getBlockedDate().atTime(blocked.getStartTime());
+                    LocalDateTime blockedEnd = blocked.getBlockedDate().atTime(blocked.getEndTime());
+                    return blockedStart.isBefore(endTime) && blockedEnd.isAfter(startTime);
+                });
     }
 
     private boolean isAfterCancellationCutoff(Booking booking) {

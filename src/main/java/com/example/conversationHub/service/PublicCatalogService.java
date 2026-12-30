@@ -271,10 +271,7 @@ public class PublicCatalogService {
                 .findByProviderIdAndStartTimeGreaterThanEqualAndEndTimeLessThanEqual(
                         providerId, now, now.plusMonths(3))
                 .stream()
-                .filter(slot -> !slot.isBlocked())
-                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
-                        providerId, slot.getStartTime().toLocalDate()))
-                .filter(slot -> slot.getBookedCount() < slot.getCapacity())
+                .filter(this::isPublicSlotAvailable)
                 .map(this::toSlotView)
                 .toList();
     }
@@ -349,6 +346,7 @@ public class PublicCatalogService {
                 && provider.isPublished()
                 && provider.getLifecycleStatus()
                 == com.example.conversationHub.domain.enums.ProviderLifecycleStatus.ACTIVE
+                && (provider.getService() == null || provider.getService().isActive())
                 && (provider.getInstitution() == null
                 || provider.getInstitution().getStatus().isOperational());
     }
@@ -397,10 +395,7 @@ public class PublicCatalogService {
                 .findByProviderIdAndStartTimeGreaterThanEqualAndEndTimeLessThanEqual(
                         provider.getId(), now, now.plusMonths(3))
                 .stream()
-                .filter(slot -> !slot.isBlocked())
-                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
-                        provider.getId(), slot.getStartTime().toLocalDate()))
-                .filter(slot -> slot.getBookedCount() < slot.getCapacity())
+                .filter(this::isPublicSlotAvailable)
                 .count();
     }
 
@@ -651,13 +646,24 @@ public class PublicCatalogService {
         return (int) slotRepository
                 .findByProviderIdAndStartTimeGreaterThanEqualAndEndTimeLessThanEqual(provider.getId(), rangeStart, rangeEnd)
                 .stream()
-                .filter(slot -> !slot.isBlocked())
-                .filter(slot -> !blockedDateRepository.existsByProviderIdAndBlockedDate(
-                        provider.getId(), slot.getStartTime().toLocalDate()))
-                .filter(slot -> slot.getBookedCount() < slot.getCapacity())
+                .filter(this::isPublicSlotAvailable)
                 .filter(slot -> timeFrom == null || !slot.getStartTime().toLocalTime().isBefore(timeFrom))
                 .filter(slot -> timeTo == null || slot.getStartTime().toLocalTime().isBefore(timeTo))
                 .count();
+    }
+
+    private boolean isPublicSlotAvailable(AvailabilitySlot slot) {
+        if (slot.isBlocked() || slot.getBookedCount() >= slot.getCapacity()) return false;
+        if (slot.getRecurrence() != null && !slot.getRecurrence().isActive()) return false;
+        return blockedDateRepository
+                .findByProviderIdAndBlockedDateBetweenOrderByBlockedDateAscStartTimeAsc(
+                        slot.getProvider().getId(), slot.getStartTime().toLocalDate(), slot.getEndTime().toLocalDate())
+                .stream()
+                .noneMatch(blocked -> {
+                    LocalDateTime blockedStart = blocked.getBlockedDate().atTime(blocked.getStartTime());
+                    LocalDateTime blockedEnd = blocked.getBlockedDate().atTime(blocked.getEndTime());
+                    return blockedStart.isBefore(slot.getEndTime()) && blockedEnd.isAfter(slot.getStartTime());
+                });
     }
 
     private java.util.Comparator<SearchProviderView> searchProviderComparator(String sort) {

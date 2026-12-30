@@ -31,6 +31,10 @@ public class AvailabilitySlot {
     @JoinColumn(name = "provider_id", nullable = false)
     private Provider provider;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recurrence_id")
+    private SlotRecurrence recurrence;
+
     @Column(name = "start_time", nullable = false)
     private LocalDateTime startTime;
 
